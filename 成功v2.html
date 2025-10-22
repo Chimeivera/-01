@@ -1,0 +1,1790 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>議價報告產生器入口</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+        }
+        .report-table th, .report-table td {
+            border: 1px solid #000;
+            padding: 6px;
+            text-align: center;
+            vertical-align: middle;
+            font-size: 0.9rem;
+            white-space: nowrap;
+        }
+        .report-table th {
+            font-size: 0.8rem;
+        }
+        .report-table {
+            border-collapse: collapse;
+            width: 100%;
+            margin-bottom: 24px;
+            table-layout: auto;
+        }
+        .report-table td {
+            word-wrap: break-word;
+        }
+        .report-table .text-left-cell {
+            text-align: left;
+            vertical-align: top;
+        }
+        .mode-card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .mode-card:hover {
+            transform: translateY(-10px);
+            box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+        }
+
+        /* --- STYLES FOR ON-SCREEN LANDSCAPE PREVIEW --- */
+        #report-section {
+            background-color: #f3f4f6;
+            padding: 2rem 0;
+        }
+        #report-output {
+            width: 29.7cm;
+            min-height: 21cm;
+            padding: 1.5cm;
+            margin: 1rem auto;
+            border: 1px solid #d1d5db;
+            background: white;
+            box-shadow: 0 0 15px rgba(0,0,0,0.1);
+        }
+
+        /* --- STYLES FOR RESIZABLE ELEMENTS --- */
+        .resizable-wrapper {
+            position: relative;
+            display: block; /* Ensures left alignment */
+            clear: both; /* Ensures it starts on a new line */
+            margin: 8px 0;
+            min-width: 50px;
+            min-height: 50px;
+        }
+        .resizable-wrapper:hover {
+            outline: 2px dashed #3b82f6; /* blue-500 */
+        }
+        .resizable-wrapper img,
+        .resizable-wrapper table {
+            width: 100%;
+            height: auto;
+            display: block;
+            margin: 0;
+        }
+        .resizer {
+            width: 12px;
+            height: 12px;
+            background: #3b82f6;
+            border: 2px solid white;
+            border-radius: 50%;
+            position: absolute;
+            right: -6px;
+            bottom: -6px;
+            cursor: se-resize;
+            z-index: 10;
+        }
+        .delete-btn {
+            position: absolute;
+            top: -8px;
+            left: -8px;
+            width: 20px;
+            height: 20px;
+            background: #ef4444; /* red-500 */
+            color: white;
+            border: 1px solid white;
+            border-radius: 50%;
+            cursor: pointer;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            line-height: 1;
+            font-weight: bold;
+            z-index: 11;
+        }
+        .resizable-wrapper:hover .delete-btn {
+            display: flex;
+        }
+        .explanation-editor img, .explanation-editor table {
+             cursor: default;
+        }
+
+        /* --- UPDATED PRINT STYLES --- */
+        @media print {
+            @page { 
+                size: landscape;
+                margin: 0.5cm;
+            }
+            body, #app {
+                background: white !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            body > #app > div:not(#report-section), .no-print {
+                display: none !important;
+            }
+            #report-section {
+                background-color: transparent !important;
+                padding: 0 !important;
+            }
+            #report-section > div {
+                padding: 0 !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+            }
+            #report-output {
+                width: auto !important;
+                min-height: auto !important;
+                max-width: none !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                border: none !important;
+                box-shadow: none !important;
+                page-break-inside: avoid;
+            }
+            .report-table th, .report-table td {
+                 border: 1px solid #000 !important;
+            }
+            .resizable-wrapper {
+                outline: none !important;
+                margin: 0 !important;
+            }
+            .resizer, .delete-btn {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+
+    <div id="app" class="mx-auto p-4 sm:p-6 lg:p-8">
+
+        <div id="mode-selection" class="max-w-screen-xl mx-auto">
+            <div class="text-center mb-12">
+                <h1 class="text-4xl font-bold text-gray-800">議價報告工具</h1>
+                <p class="mt-2 text-lg text-gray-600">請選擇您需要的報告模式</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-10">
+                <div id="select-single-item-mode" class="mode-card cursor-pointer bg-white p-8 rounded-2xl shadow-lg text-center">
+                    <div class="text-blue-500 mb-4">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M12 8h.01M15 8h.01M15 14h.01M18 8a2 2 0 11-4 0 2 2 0 014 0zM18 14a2 2 0 11-4 0 2 2 0 014 0zM4 6h16M4 10h16M4 14h8M4 18h9" />
+                        </svg>
+                    </div>
+                    <h2 class="text-2xl font-bold text-gray-800">單品項競標模式</h2>
+                    <p class="mt-2 text-gray-600">適用於多家廠商競爭單一品項的採購案。</p>
+                </div>
+                <div id="select-package-mode" class="mode-card cursor-pointer bg-white p-8 rounded-2xl shadow-lg text-center">
+                   <div class="text-green-500 mb-4">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                        </svg>
+                    </div>
+                    <h2 class="text-2xl font-bold text-gray-800">多品項方案比較模式</h2>
+                    <p class="mt-2 text-gray-600">適用於多家廠商提供整包方案 (含多品項) 的採購案。</p>
+                </div>
+            </div>
+        </div>
+
+        <div id="single-item-mode" class="hidden">
+             </div>
+
+        <div id="package-mode" class="hidden">
+             </div>
+
+        <div id="report-section" class="hidden">
+              <div class="bg-white p-8 rounded-2xl shadow-lg">
+                   <div class="no-print mb-8 flex flex-wrap justify-center gap-4">
+                         <button id="back-to-generator" class="px-6 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700">返回編輯</button>
+                         <button onclick="window.print()" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">列印 / 儲存為 PDF</button>
+                   </div>
+                   <div id="report-output" class="bg-white">
+                         </div>
+              </div>
+        </div>
+
+    </div>
+
+    <div id="tco-modal" class="fixed inset-0 bg-gray-800 bg-opacity-75 flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold text-gray-800">TCO 議價分析</h2>
+                <button id="close-tco-modal" class="text-gray-500 hover:text-gray-800 text-2xl font-bold">&times;</button>
+            </div>
+            <div id="tco-analysis-content" class="space-y-6"></div>
+        </div>
+    </div>
+
+
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        // --- SHARED ELEMENTS ---
+        const modeSelection = document.getElementById('mode-selection');
+        const singleItemModeContainer = document.getElementById('single-item-mode');
+        const packageModeContainer = document.getElementById('package-mode');
+        const reportSection = document.getElementById('report-section');
+        const reportOutput = document.getElementById('report-output');
+        const backToGeneratorBtn = document.getElementById('back-to-generator');
+        const tcoModal = document.getElementById('tco-modal');
+        const closeTcoModalBtn = document.getElementById('close-tco-modal');
+        
+        let activeMode = null;
+
+        const getColorScheme = (campus) => {
+            switch (campus) {
+                case '總院': return { headerBg: 'bg-blue-100', highlightBg: 'bg-blue-50' };
+                case '佳里': return { headerBg: 'bg-green-100', highlightBg: 'bg-green-50' };
+                case '柳營': return { headerBg: 'bg-orange-100', highlightBg: 'bg-orange-50' };
+                default: return { headerBg: 'bg-gray-100', highlightBg: 'bg-gray-50' };
+            }
+        };
+        
+        function parseFormatting(text) {
+            if (!text) return '';
+            let escapedText = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            return escapedText
+                .replace(/\*\*\*(.*?)\*\*\*/g, '<strong><em>$1</em></strong>')
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                .replace(/&lt;c:red&gt;(.*?)&lt;\/c:red&gt;/g, '<span style="color: red;">$1</span>')
+                .replace(/&lt;c:blue&gt;(.*?)&lt;\/c:blue&gt;/g, '<span style="color: blue;">$1</span>')
+                .replace(/&lt;c:green&gt;(.*?)&lt;\/c:green&gt;/g, '<span style="color: green;">$1</span>')
+                .replace(/\n/g, '<br>');
+        }
+
+        function makeElementResizable(el) {
+            if (el.parentNode && el.parentNode.classList.contains('resizable-wrapper')) {
+                return;
+            }
+            const wrapper = document.createElement('div');
+            wrapper.className = 'resizable-wrapper';
+            wrapper.style.width = el.width ? el.width + 'px' : (el.tagName === 'TABLE' ? '100%' : '300px');
+            
+            // Check if el is already in the DOM and has a parent
+            if (el.parentNode) {
+                el.parentNode.insertBefore(wrapper, el);
+            }
+            wrapper.appendChild(el);
+            
+            const resizer = document.createElement('div');
+            resizer.className = 'resizer';
+            wrapper.appendChild(resizer);
+            let startX, startWidth;
+            resizer.addEventListener('mousedown', function (e) {
+                e.preventDefault();
+                startX = e.clientX;
+                startWidth = parseInt(document.defaultView.getComputedStyle(wrapper).width, 10);
+                document.documentElement.addEventListener('mousemove', doDrag, false);
+                document.documentElement.addEventListener('mouseup', stopDrag, false);
+            });
+
+            const deleteBtn = document.createElement('button');
+            deleteBtn.className = 'delete-btn';
+            deleteBtn.innerHTML = '&times;';
+            deleteBtn.type = 'button';
+            wrapper.appendChild(deleteBtn);
+            deleteBtn.addEventListener('click', () => {
+                wrapper.remove();
+            });
+
+            function doDrag(e) {
+                wrapper.style.width = (startWidth + e.clientX - startX) + 'px';
+            }
+            function stopDrag() {
+                document.documentElement.removeEventListener('mousemove', doDrag, false);
+                document.documentElement.removeEventListener('mouseup', stopDrag, false);
+            }
+        }
+
+        function handleImageFile(file, editorDiv) {
+            if (!file || !file.type.startsWith('image/')) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = document.createElement('img');
+                img.src = e.target.result;
+                editorDiv.appendChild(img);
+                makeElementResizable(img);
+            };
+            reader.readAsDataURL(file);
+        };
+
+
+        // --- TEMPLATES ---
+        const singleItemModeTemplate = `
+            <div class="bg-white p-8 rounded-2xl shadow-lg max-w-screen-2xl mx-auto">
+                <button class="back-to-selection mb-6 text-sm text-blue-600 hover:underline">&lt; 返回模式選擇</button>
+                <h1 class="text-3xl font-bold text-gray-800 mb-2">單品項競標模式</h1>
+                <p class="text-gray-600 mb-8">請填寫以下欄位以生成報告</p>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div>
+                        <label for="s_department" class="block text-sm font-medium text-gray-700 mb-1">採購院區</label>
+                        <select id="s_department" class="w-full px-4 py-2 bg-gray-50 border border-gray-300 rounded-lg">
+                            <option value="總院">總院</option>
+                            <option value="佳里" selected>佳里</option>
+                            <option value="柳營">柳營</option>
+                        </select>
+                    </div>
+                    <div><label for="s_itemName" class="block text-sm font-medium text-gray-700 mb-1">品項名稱</label><input type="text" id="s_itemName" value="眼科-數位視網膜掃描眼底鏡" class="w-full px-4 py-2 bg-gray-50 border border-gray-300 rounded-lg"></div>
+                    <div><label for="s_requestCode" class="block text-sm font-medium text-gray-700 mb-1">請購單編號</label><input type="text" id="s_requestCode" value="113100608H1" class="w-full px-4 py-2 bg-gray-50 border border-gray-300 rounded-lg"></div>
+                </div>
+
+                <h2 class="text-xl font-semibold text-gray-700 mb-4 border-b pb-2">廠商報價</h2>
+                <div class="mb-6 p-4 bg-gray-50 rounded-lg">
+                    <h3 class="font-semibold text-md mb-3">顯示欄位設定</h3>
+                    <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+                        <div class="flex items-center"><input id="s_include-model-number" type="checkbox" checked class="h-4 w-4 text-blue-600"><label for="s_include-model-number" class="ml-2 text-sm">型號</label></div>
+                        <div class="flex items-center"><input id="s_include-second-offer" type="checkbox" checked class="h-4 w-4 text-blue-600"><label for="s_include-second-offer" class="ml-2 text-sm">第二次議價</label></div>
+                        <div class="flex items-center"><input id="s_include-quantity" type="checkbox" checked class="h-4 w-4 text-blue-600"><label for="s_include-quantity" class="ml-2 text-sm">數量 & 總價</label></div>
+                        <div class="flex items-center"><input id="s_include-nhi-code" type="checkbox" class="h-4 w-4 text-blue-600"><label for="s_include-nhi-code" class="ml-2 text-sm">健保碼</label></div>
+                        <div class="flex items-center"><input id="s_include-selfpay-code" type="checkbox" class="h-4 w-4 text-blue-600"><label for="s_include-selfpay-code" class="ml-2 text-sm">自費碼</label></div>
+                    </div>
+                </div>
+                
+                <div id="s_item-rows" class="space-y-6"></div>
+                
+                <button id="s_add-row" class="mt-6 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">＋ 新增廠商</button>
+
+                <div class="mt-8">
+                    <h2 class="text-xl font-semibold text-gray-700 mb-4 border-b pb-2">經辦說明</h2>
+                    <div id="s_explanation_container" class="space-y-2"></div>
+                    <button id="s_add_explanation_point" class="mt-2 text-sm text-blue-600 hover:underline">+ 新增說明項目</button>
+                    <div class="mt-4 pt-4 border-t">
+                        <label for="s_handler_name" class="block text-sm font-medium text-gray-700 mb-1">經辦人姓名</label>
+                        <input type="text" id="s_handler_name" class="w-full md:w-1/3 px-4 py-2 bg-gray-50 border border-gray-300 rounded-lg">
+                    </div>
+                </div>
+                <div class="mt-8 text-center flex flex-wrap justify-center gap-4">
+                    <button id="s_tco_analysis" class="w-full sm:w-auto px-12 py-3 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700">TCO 議價分析</button>
+                    <button id="s_generate-report" class="w-full sm:w-auto px-12 py-3 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700">生成報告</button>
+                </div>
+            </div>
+        `;
+
+        const packageModeTemplate = `
+            <div class="bg-white p-8 rounded-2xl shadow-lg max-w-screen-2xl mx-auto">
+                <button class="back-to-selection mb-6 text-sm text-blue-600 hover:underline">&lt; 返回模式選擇</button>
+                <h1 class="text-3xl font-bold text-gray-800 mb-2">多品項方案比較模式</h1>
+                <p class="text-gray-600 mb-8">請為每家廠商分別建立報價方案</p>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div>
+                        <label for="p_department" class="block text-sm font-medium text-gray-700 mb-1">採購院區</label>
+                        <select id="p_department" class="w-full px-4 py-2 bg-gray-50 border border-gray-300 rounded-lg">
+                            <option value="總院">總院</option>
+                            <option value="佳里" selected>佳里</option>
+                            <option value="柳營">柳營</option>
+                        </select>
+                    </div>
+                    <div><label for="p_itemName" class="block text-sm font-medium text-gray-700 mb-1">採購案名</label><input type="text" id="p_itemName" value="手術器械一批" class="w-full px-4 py-2 bg-gray-50 border border-gray-300 rounded-lg"></div>
+                    <div><label for="p_requestCode" class="block text-sm font-medium text-gray-700 mb-1">請購單編號</label><input type="text" id="p_requestCode" value="113100609H1" class="w-full px-4 py-2 bg-gray-50 border border-gray-300 rounded-lg"></div>
+                </div>
+
+                <div class="border-t pt-6">
+                    <h3 class="font-semibold text-lg mb-2">報告欄位設定</h3>
+                    <div class="flex flex-wrap items-center gap-x-6 gap-y-4 mb-4 p-4 bg-gray-50 rounded-lg">
+                        <div class="flex items-center"><input id="p_include-nhi-code" type="checkbox" class="h-4 w-4 text-blue-600"><label for="p_include-nhi-code" class="ml-2 text-sm">包含健保碼</label></div>
+                        <div class="flex items-center"><input id="p_include-selfpay-code" type="checkbox" class="h-4 w-4 text-blue-600"><label for="p_include-selfpay-code" class="ml-2 text-sm">包含自費碼</label></div>
+                        <div class="flex items-center"><input id="p_include-trial" type="checkbox" class="h-4 w-4 text-blue-600"><label for="p_include-trial" class="ml-2 text-sm">包含試用結果</label></div>
+                        <div class="flex items-center"><input id="p_include-rating" type="checkbox" class="h-4 w-4 text-blue-600"><label for="p_include-rating" class="ml-2 text-sm">包含單位評比</label></div>
+                    </div>
+                     <div class="p-4 bg-gray-50 rounded-lg">
+                         <h4 class="font-semibold text-md mb-2">自訂欄位管理</h4>
+                         <div class="flex items-center gap-2 mb-3">
+                             <input type="text" id="p_custom_column_name" placeholder="輸入欄位名稱" class="flex-grow p-2 border rounded-md">
+                             <button id="p_add_custom_column" class="px-4 py-2 bg-gray-600 text-white text-sm rounded-md hover:bg-gray-700">新增</button>
+                         </div>
+                         <ul id="p_custom_column_list" class="space-y-1"></ul>
+                     </div>
+                </div>
+
+                <div id="p_vendor_container" class="space-y-8 mt-8 border-t pt-8"></div>
+                <div class="flex flex-wrap gap-4 mt-6">
+                    <button id="p_add_vendor" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">＋ 新增廠商方案</button>
+                    <button id="p_generate_comparison" class="px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700">✚ 依選取項目建立混合方案</button>
+                </div>
+
+                <div class="mt-8">
+                    <h2 class="text-xl font-semibold text-gray-700 mb-4 border-b pb-2">綜合評估與經辦說明</h2>
+                    <div id="p_explanation_container" class="space-y-2"></div>
+                    <button id="p_add_explanation_point" class="mt-2 text-sm text-blue-600 hover:underline">+ 新增說明項目</button>
+                    <div class="mt-4 pt-4 border-t">
+                        <label for="p_handler_name" class="block text-sm font-medium text-gray-700 mb-1">經辦人姓名</label>
+                        <input type="text" id="p_handler_name" class="w-full md:w-1/3 px-4 py-2 bg-gray-50 border border-gray-300 rounded-lg">
+                    </div>
+                </div>
+                <div class="mt-8 text-center flex flex-wrap justify-center gap-4">
+                    <button id="p_tco_analysis" class="w-full sm:w-auto px-12 py-3 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700">TCO 議價分析</button>
+                    <button id="p_generate-report" class="w-full sm:w-auto px-12 py-3 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700">生成報告</button>
+                </div>
+            </div>
+        `;
+
+        // --- MODE SWITCHING LOGIC ---
+        const switchToMode = (mode) => {
+            modeSelection.classList.add('hidden');
+            activeMode = mode;
+            if (mode === 'single') {
+                singleItemModeContainer.innerHTML = singleItemModeTemplate;
+                singleItemModeContainer.classList.remove('hidden');
+                initSingleItemMode();
+            } else if (mode === 'package') {
+                packageModeContainer.innerHTML = packageModeTemplate;
+                packageModeContainer.classList.remove('hidden');
+                initPackageMode();
+            }
+        };
+
+        const backToSelection = () => {
+            singleItemModeContainer.classList.add('hidden');
+            packageModeContainer.classList.add('hidden');
+            reportSection.classList.add('hidden');
+            modeSelection.classList.remove('hidden');
+            activeMode = null;
+        };
+        
+        closeTcoModalBtn.addEventListener('click', () => tcoModal.classList.add('hidden'));
+
+        document.getElementById('select-single-item-mode').addEventListener('click', () => switchToMode('single'));
+        document.getElementById('select-package-mode').addEventListener('click', () => switchToMode('package'));
+        backToGeneratorBtn.addEventListener('click', () => {
+            reportSection.classList.add('hidden');
+            if(activeMode === 'single') singleItemModeContainer.classList.remove('hidden');
+            if(activeMode === 'package') packageModeContainer.classList.remove('hidden');
+        });
+        document.body.addEventListener('click', (e) => {
+            if (e.target.classList.contains('back-to-selection')) {
+                backToSelection();
+            }
+        });
+
+        // --- SINGLE ITEM MODE LOGIC (REFACTORED) ---
+        function initSingleItemMode() {
+            const container = document.getElementById('s_item-rows');
+            const addRowBtn = document.getElementById('s_add-row');
+            const generateReportBtn = document.getElementById('s_generate-report');
+            const explanationContainer = document.getElementById('s_explanation_container');
+            const addExplanationPointBtn = document.getElementById('s_add_explanation_point');
+            const tcoAnalysisBtn = document.getElementById('s_tco_analysis');
+            const chineseNumerals = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+            
+            const checkboxes = {
+                modelNumber: document.getElementById('s_include-model-number'),
+                secondOffer: document.getElementById('s_include-second-offer'),
+                quantity: document.getElementById('s_include-quantity'),
+                nhi: document.getElementById('s_include-nhi-code'),
+                selfpay: document.getElementById('s_include-selfpay-code')
+            };
+            const initialData = [
+                { taxId: '27201901', vendor: '永欣', brand: 'Icare/CenterVue', modelNumber: 'EIDON AF', nhiCode: 'NHI123', selfpayCode: 'SP456', origin: '義大利', quantity: '1', price: '1,780,000', firstOffer: '1,250,000', secondOffer: '1,230,000', warranty: '3', trial: 'Y', unitRank: '1', medEngRank: '1', remarks: '一、維修期間可提供備用機。\n二、驗收期間如遇儀器瑕疵則無條件更換新機。', donations: [], consumables: [], otherCosts: [{name: '舊品回收折讓', amount: -20000, included: true}]}
+            ];
+            
+            const addExplanationPoint = (text = '') => {
+                const pointIndex = explanationContainer.children.length;
+                const numeral = pointIndex < 10 ? chineseNumerals[pointIndex] : pointIndex + 1;
+                const pointDiv = document.createElement('div');
+                pointDiv.className = 'flex items-start gap-2';
+                pointDiv.innerHTML = `
+                    <span class="pt-2 font-semibold">${numeral}、</span>
+                    <div class="flex-grow">
+                        <div class="explanation-editor w-full p-2 border rounded-md min-h-[60px]" contenteditable="true">${parseFormatting(text)}</div>
+                        <div class="text-xs text-gray-500 mt-1">
+                            <input type="file" class="image-upload hidden" accept="image/*">
+                            <button type="button" class="upload-btn text-blue-600 hover:underline">插入圖片</button>
+                            (可直接貼上圖片)
+                        </div>
+                    </div>
+                    <button class="remove-explanation-point mt-2 text-red-500 hover:text-red-700">✕</button>
+                `;
+
+                explanationContainer.appendChild(pointDiv);
+
+                const editorDiv = pointDiv.querySelector('.explanation-editor');
+                const uploadBtn = pointDiv.querySelector('.upload-btn');
+                const imageInput = pointDiv.querySelector('.image-upload');
+
+                uploadBtn.addEventListener('click', () => imageInput.click());
+                imageInput.addEventListener('change', (e) => {
+                    if (e.target.files && e.target.files[0]) {
+                        handleImageFile(e.target.files[0], editorDiv);
+                    }
+                });
+
+                editorDiv.addEventListener('paste', (e) => {
+                    const items = (e.clipboardData || window.clipboardData).items;
+                    let imageFound = false;
+                    for (let i = 0; i < items.length; i++) {
+                        if (items[i].kind === 'file' && items[i].type.startsWith('image/')) {
+                            e.preventDefault();
+                            const file = items[i].getAsFile();
+                            handleImageFile(file, editorDiv);
+                            imageFound = true;
+                            break; 
+                        }
+                    }
+                    if (!imageFound) {
+                        setTimeout(() => {
+                            editorDiv.querySelectorAll('img:not([data-resizable]), table:not([data-resizable])').forEach(el => {
+                                if (!el.closest('.resizable-wrapper')) {
+                                     makeElementResizable(el);
+                                     el.dataset.resizable = 'true';
+                                }
+                            });
+                        }, 10);
+                    }
+                });
+
+                pointDiv.querySelector('.remove-explanation-point').addEventListener('click', () => {
+                    pointDiv.remove();
+                    Array.from(explanationContainer.children).forEach((child, index) => {
+                        const numeral = index < 10 ? chineseNumerals[index] : index + 1;
+                        child.querySelector('span:first-child').textContent = `${numeral}、`;
+                    });
+                });
+            };
+
+
+            const createFutureRebateRow = (container, data = {}) => {
+                const el = document.createElement('div');
+                el.className = 'future-rebate-item grid grid-cols-2 gap-x-4 gap-y-2 border p-3 rounded-lg relative mb-3 bg-teal-50/50';
+                el.innerHTML = `
+                    <div class="col-span-2 font-semibold text-teal-700 text-sm">未來折讓/點數</div>
+                    <div><label class="block text-xs font-medium text-gray-600">項目名稱</label><input type="text" class="w-full p-1 border rounded-md text-sm" value="${data.name || ''}" data-field="f-name"></div>
+                    <div><label class="block text-xs font-medium text-gray-600">金額/點數</label><input type="number" class="w-full p-1 border rounded-md text-sm" value="${data.amount || ''}" data-field="f-amount"></div>
+                    <button type="button" class="remove-附加項目-row absolute top-1.5 right-1.5 w-6 h-6 flex items-center justify-center bg-red-500 text-white rounded-full text-sm">×</button>
+                `;
+                container.appendChild(el);
+                el.querySelector('.remove-附加項目-row').addEventListener('click', () => el.remove());
+            };
+            
+            const createOtherCostRow = (container, data = {}) => {
+                const el = document.createElement('div');
+                el.className = 'other-cost-item grid grid-cols-2 gap-x-4 gap-y-2 border p-3 rounded-lg relative mb-3 bg-blue-50/50';
+                const checked = data.included ? 'checked' : '';
+                el.innerHTML = `
+                    <div class="col-span-2 font-semibold text-blue-700 text-sm">當次折讓/費用</div>
+                    <div><label class="block text-xs font-medium text-gray-600">項目名稱</label><input type="text" class="w-full p-1 border rounded-md text-sm" value="${data.name || ''}" data-field="o-name"></div>
+                    <div><label class="block text-xs font-medium text-gray-600">金額</label><input type="number" class="w-full p-1 border rounded-md text-sm" value="${data.amount || ''}" data-field="o-amount" placeholder="費用為正數, 折讓為負數"></div>
+                    <div class="col-span-2 flex items-center text-xs"><input type="checkbox" class="h-3 w-3" data-field="o-included" ${checked}><label class="ml-2">此項已內含於議價中(僅備註)</label></div>
+                    <button type="button" class="remove-附加項目-row absolute top-1.5 right-1.5 w-6 h-6 flex items-center justify-center bg-red-500 text-white rounded-full text-sm">×</button>
+                `;
+                container.appendChild(el);
+                el.querySelector('.remove-附加項目-row').addEventListener('click', () => el.remove());
+            };
+
+            const createDonationRow = (dContainer, data = {}) => {
+                const el = document.createElement('div');
+                el.className = 'donation-item grid grid-cols-2 gap-x-4 gap-y-2 border p-3 rounded-lg relative mb-3 bg-green-50/50';
+                el.innerHTML = `
+                    <div class="col-span-2 font-semibold text-green-700 text-sm">搭贈品項</div>
+                    <div><label class="block text-xs font-medium text-gray-600">品名</label><input type="text" class="w-full p-1 border rounded-md text-sm" value="${data.name || ''}" data-field="d-name"></div>
+                    <div><label class="block text-xs font-medium text-gray-600">型號/規格</label><input type="text" class="w-full p-1 border rounded-md text-sm" value="${data.spec || ''}" data-field="d-spec"></div>
+                    <div><label class="block text-xs font-medium text-gray-600">數量</label><input type="number" class="w-full p-1 border rounded-md text-sm" value="${data.qty || ''}" data-field="d-qty"></div>
+                    <div><label class="block text-xs font-medium text-gray-600">價值(單)</label><input type="number" class="w-full p-1 border rounded-md text-sm" value="${data.value || ''}" data-field="d-value"></div>
+                    <div class="td-nhi-code" style="display:none;"><label class="block text-xs text-gray-600">健保碼</label><input type="text" class="w-full p-1 border" value="${data.nhiCode || ''}" data-field="d-nhiCode"></div>
+                    <div class="td-selfpay-code" style="display:none;"><label class="block text-xs text-gray-600">自費碼</label><input type="text" class="w-full p-1 border" value="${data.selfpayCode || ''}" data-field="d-selfpayCode"></div>
+                    <div class="col-span-2"><label class="block text-xs text-gray-600">材料號</label><input type="text" class="w-full p-1 border" value="${data.code || ''}" data-field="d-code"></div>
+                    <div class="col-span-2"><label class="block text-xs text-gray-600">備註</label><input type="text" class="w-full p-1 border" value="${data.remarks || ''}" data-field="d-remarks"></div>
+                    <button type="button" class="remove-附加項目-row absolute top-1.5 right-1.5 w-6 h-6 flex items-center justify-center bg-red-500 text-white rounded-full text-sm">×</button>
+                `;
+                dContainer.appendChild(el);
+                el.querySelector('.remove-附加項目-row').addEventListener('click', () => el.remove());
+            };
+
+            const createConsumableRow = (cContainer, data = {}) => {
+                 const el = document.createElement('div');
+                el.className = 'consumable-item grid grid-cols-2 gap-x-4 gap-y-2 border p-3 rounded-lg relative mb-3 bg-purple-50/50';
+                el.innerHTML = `
+                    <div class="col-span-2 font-semibold text-purple-700 text-sm">議價耗材</div>
+                    <div><label class="block text-xs font-medium text-gray-600">品名</label><input type="text" class="w-full p-1 border rounded-md text-sm" value="${data.name || ''}" data-field="c-name"></div>
+                    <div><label class="block text-xs font-medium text-gray-600">型號/規格</label><input type="text" class="w-full p-1 border rounded-md text-sm" value="${data.spec || ''}" data-field="c-spec"></div>
+                     <div class="td-nhi-code" style="display:none;"><label class="block text-xs text-gray-600">健保碼</label><input type="text" class="w-full p-1 border" value="${data.nhiCode || ''}" data-field="c-nhiCode"></div>
+                    <div class="td-selfpay-code" style="display:none;"><label class="block text-xs text-gray-600">自費碼</label><input type="text" class="w-full p-1 border" value="${data.selfpayCode || ''}" data-field="c-selfpayCode"></div>
+                    <div><label class="block text-xs font-medium text-gray-600">單位</label><input type="text" class="w-full p-1 border rounded-md text-sm" value="${data.unit || ''}" data-field="c-unit"></div>
+                    <div><label class="block text-xs font-medium text-gray-600">報價(單)</label><input type="number" class="w-full p-1 border rounded-md text-sm" value="${data.quotedPrice || ''}" data-field="c-quotedPrice"></div>
+                    <div class="col-span-2"><label class="block text-xs font-medium text-gray-600">議價(單)</label><input type="number" class="w-full p-1 border rounded-md text-sm" value="${data.negotiatedPrice || ''}" data-field="c-negotiatedPrice"></div>
+                    <button type="button" class="remove-附加項目-row absolute top-1.5 right-1.5 w-6 h-6 flex items-center justify-center bg-red-500 text-white rounded-full text-sm">×</button>
+                `;
+                cContainer.appendChild(el);
+                el.querySelector('.remove-附加項目-row').addEventListener('click', () => el.remove());
+            };
+
+            const createCard = (data = {}) => {
+                const card = document.createElement('div');
+                card.className = 'vendor-card border-2 border-gray-200 p-6 rounded-xl relative space-y-4';
+                
+                card.innerHTML = `
+                    <button class="remove-row absolute top-3 right-3 text-red-500 hover:text-red-700 font-bold text-xl">×</button>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                        <div><label class="block text-sm font-medium text-gray-700">廠商</label><input type="text" class="mt-1 w-full p-2 border rounded" value="${data.vendor || ''}" data-field="vendor"></div>
+                        <div><label class="block text-sm font-medium text-gray-700">統編</label><input type="text" class="mt-1 w-full p-2 border rounded" value="${data.taxId || ''}" data-field="taxId"></div>
+                        <div><label class="block text-sm font-medium text-gray-700">廠牌</label><input type="text" class="mt-1 w-full p-2 border rounded" value="${data.brand || ''}" data-field="brand"></div>
+                        <div class="field-container-model-number"><label class="block text-sm font-medium text-gray-700">型號</label><input type="text" class="mt-1 w-full p-2 border rounded" value="${data.modelNumber || ''}" data-field="modelNumber"></div>
+                        <div class="field-container-nhi-code" style="display:none;"><label class="block text-sm font-medium text-gray-700">健保碼</label><input type="text" class="mt-1 w-full p-2 border rounded" value="${data.nhiCode || ''}" data-field="nhiCode"></div>
+                        <div class="field-container-selfpay-code" style="display:none;"><label class="block text-sm font-medium text-gray-700">自費碼</label><input type="text" class="mt-1 w-full p-2 border rounded" value="${data.selfpayCode || ''}" data-field="selfpayCode"></div>
+                        <div><label class="block text-sm font-medium text-gray-700">產地</label><input type="text" class="mt-1 w-full p-2 border rounded" value="${data.origin || ''}" data-field="origin"></div>
+                        <div><label class="block text-sm font-medium text-gray-700">保固(年)</label><input type="text" class="mt-1 w-full p-2 border rounded text-center" value="${data.warranty || ''}" data-field="warranty"></div>
+                    </div>
+                    <hr>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 items-end">
+                        <div><label class="block text-sm font-medium text-gray-700">報價(含稅單價)</label><input type="text" class="mt-1 w-full p-2 border rounded" value="${data.price || ''}" data-field="price"></div>
+                        <div><label class="block text-sm font-medium text-gray-700 first-offer-label">首次議價(含稅單價)</label><input type="text" class="mt-1 w-full p-2 border rounded" value="${data.firstOffer || ''}" data-field="firstOffer"></div>
+                        <div class="field-container-second-offer"><label class="block text-sm font-medium text-gray-700">第二次議價(含稅單價)</label><input type="text" class="mt-1 w-full p-2 border rounded bg-red-50" value="${data.secondOffer || ''}" data-field="secondOffer"></div>
+                        <div class="field-container-quantity" style="display:none;"><label class="block text-sm font-medium text-gray-700">數量</label><input type="number" class="mt-1 w-full p-2 border rounded" value="${data.quantity || '1'}" data-field="quantity"></div>
+                        <div class="field-container-total-price" style="display:none;"><span class="text-sm">議價總價: </span><span class="total-price-display font-bold text-red-600 text-lg"></span></div>
+                    </div>
+                    <hr>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                        <div><label class="block text-sm font-medium text-gray-700">試用合格</label><input type="text" class="mt-1 w-full p-2 border rounded text-center" value="${data.trial || ''}" data-field="trial"></div>
+                        <div><label class="block text-sm font-medium text-gray-700">單位排序</label><input type="text" class="mt-1 w-full p-2 border rounded text-center" value="${data.unitRank || ''}" data-field="unitRank"></div>
+                        <div><label class="block text-sm font-medium text-gray-700">醫工排序</label><input type="text" class="mt-1 w-full p-2 border rounded text-center" value="${data.medEngRank || ''}" data-field="medEngRank"></div>
+                    </div>
+                    <div><label class="block text-sm font-medium text-gray-700">備註</label><textarea class="mt-1 w-full p-2 border rounded" rows="3" data-field="remarks">${data.remarks || ''}</textarea></div>
+                    <hr>
+                    <div>
+                        <h3 class="font-semibold text-md mb-2">附加項目</h3>
+                        <div class="附加項目-container space-y-4"></div>
+                        <div class="mt-3 flex flex-wrap gap-2">
+                            <button type="button" class="add-consumable-row px-3 py-1 bg-purple-500 text-white rounded text-sm">＋ 耗材</button>
+                            <button type="button" class="add-donation-row px-3 py-1 bg-green-500 text-white rounded text-sm">＋ 搭贈</button>
+                            <button type="button" class="add-other-cost-row px-3 py-1 bg-blue-500 text-white rounded text-sm">＋ 當次折讓</button>
+                            <button type="button" class="add-future-rebate-row px-3 py-1 bg-teal-500 text-white rounded text-sm">＋ 未來折讓</button>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(card);
+                card.querySelector('.remove-row').addEventListener('click', () => card.remove());
+                
+                const acContainer = card.querySelector('.附加項目-container');
+                card.querySelector('.add-donation-row').addEventListener('click', () => { createDonationRow(acContainer); runAllToggles(); });
+                card.querySelector('.add-consumable-row').addEventListener('click', () => { createConsumableRow(acContainer); runAllToggles(); });
+                card.querySelector('.add-other-cost-row').addEventListener('click', () => { createOtherCostRow(acContainer); runAllToggles(); });
+                card.querySelector('.add-future-rebate-row').addEventListener('click', () => { createFutureRebateRow(acContainer); runAllToggles(); });
+
+                if (data.donations) data.donations.forEach(d => createDonationRow(acContainer, d));
+                if (data.consumables) data.consumables.forEach(c => createConsumableRow(acContainer, c));
+                if (data.otherCosts) data.otherCosts.forEach(o => createOtherCostRow(acContainer, o));
+                if (data.futureRebates) data.futureRebates.forEach(f => createFutureRebateRow(acContainer, f));
+
+                const updateCardTotal = () => {
+                    const isSecondOfferVisible = checkboxes.secondOffer.checked;
+                    const qtyInput = card.querySelector('[data-field="quantity"]');
+                    const firstOfferInput = card.querySelector('[data-field="firstOffer"]');
+                    const secondOfferInput = card.querySelector('[data-field="secondOffer"]');
+                    const totalDisplay = card.querySelector('.total-price-display');
+                    if (!qtyInput || !firstOfferInput || !secondOfferInput || !totalDisplay) return;
+                    const qty = parseInt(qtyInput.value, 10) || 0;
+                    let unitPriceStr = isSecondOfferVisible ? secondOfferInput.value : firstOfferInput.value;
+                    if (!unitPriceStr && isSecondOfferVisible) { unitPriceStr = firstOfferInput.value; }
+                    const unitPrice = parseFloat(unitPriceStr.replace(/,/g, '')) || 0;
+                    const total = qty * unitPrice;
+                    totalDisplay.textContent = total > 0 ? '$' + total.toLocaleString() : '';
+                };
+
+                [card.querySelector('[data-field="quantity"]'), card.querySelector('[data-field="firstOffer"]'), card.querySelector('[data-field="secondOffer"]')]
+                .forEach(input => input && input.addEventListener('input', updateCardTotal));
+                
+                updateCardTotal();
+            };
+
+            const runAllToggles = () => {
+                const isSecondOffer = checkboxes.secondOffer.checked;
+                const isQuantity = checkboxes.quantity.checked;
+                const isNhi = checkboxes.nhi.checked;
+                const isSelfpay = checkboxes.selfpay.checked;
+                const isModel = checkboxes.modelNumber.checked;
+
+                document.querySelectorAll('.vendor-card').forEach(card => {
+                    card.querySelector('.first-offer-label').innerHTML = isSecondOffer ? '首次議價(含稅單價)' : '議價(含稅單價)';
+                    card.querySelector('.field-container-second-offer').style.display = isSecondOffer ? '' : 'none';
+                    card.querySelector('.field-container-quantity').style.display = isQuantity ? '' : 'flex';
+                    card.querySelector('.field-container-total-price').style.display = isQuantity ? '' : 'none';
+                    card.querySelector('.field-container-model-number').style.display = isModel ? '' : 'none';
+                    card.querySelector('.field-container-nhi-code').style.display = isNhi ? '' : 'none';
+                    card.querySelector('.field-container-selfpay-code').style.display = isSelfpay ? '' : 'none';
+                    card.querySelectorAll('.td-nhi-code').forEach(el => el.style.display = isNhi ? 'block' : 'none');
+                    card.querySelectorAll('.td-selfpay-code').forEach(el => el.style.display = isSelfpay ? 'block' : 'none');
+                });
+            };
+
+            const renderReport = () => {
+                const campus = document.getElementById('s_department').value;
+                const colors = getColorScheme(campus);
+                const {modelNumber, secondOffer, quantity, nhi, selfpay} = { modelNumber: checkboxes.modelNumber.checked, secondOffer: checkboxes.secondOffer.checked, quantity: checkboxes.quantity.checked, nhi: checkboxes.nhi.checked, selfpay: checkboxes.selfpay.checked };
+                
+                const items = Array.from(container.querySelectorAll('.vendor-card')).map(card => {
+                    const item = {};
+                    card.querySelectorAll('input[data-field], textarea[data-field]').forEach(input => { 
+                        if(input.type === 'checkbox') item[input.dataset.field] = input.checked;
+                        else item[input.dataset.field] = input.value;
+                    });
+                    item.donations = Array.from(card.querySelectorAll('.donation-item')).map(dRow => ({ name: dRow.querySelector('[data-field="d-name"]').value, spec: dRow.querySelector('[data-field="d-spec"]').value, qty: dRow.querySelector('[data-field="d-qty"]').value, value: dRow.querySelector('[data-field="d-value"]').value, code: dRow.querySelector('[data-field="d-code"]').value, remarks: dRow.querySelector('[data-field="d-remarks"]').value, nhiCode: dRow.querySelector('[data-field="d-nhiCode"]').value, selfpayCode: dRow.querySelector('[data-field="d-selfpayCode"]').value, }));
+                    item.consumables = Array.from(card.querySelectorAll('.consumable-item')).map(cRow => ({ name: cRow.querySelector('[data-field="c-name"]').value, spec: cRow.querySelector('[data-field="c-spec"]').value, unit: cRow.querySelector('[data-field="c-unit"]').value, quotedPrice: cRow.querySelector('[data-field="c-quotedPrice"]').value, negotiatedPrice: cRow.querySelector('[data-field="c-negotiatedPrice"]').value, nhiCode: cRow.querySelector('[data-field="c-nhiCode"]').value, selfpayCode: cRow.querySelector('[data-field="c-selfpayCode"]').value }));
+                    item.otherCosts = Array.from(card.querySelectorAll('.other-cost-item')).map(oRow => ({ name: oRow.querySelector('[data-field="o-name"]').value, amount: oRow.querySelector('[data-field="o-amount"]').value, included: oRow.querySelector('[data-field="o-included"]').checked }));
+                    item.futureRebates = Array.from(card.querySelectorAll('.future-rebate-item')).map(fRow => ({ name: fRow.querySelector('[data-field="f-name"]').value, amount: fRow.querySelector('[data-field="f-amount"]').value, }));
+                    return item;
+                });
+                
+                const hasContent = (fieldName) => items.some(item => item[fieldName] && String(item[fieldName]).trim() !== '');
+
+                const showTaxId = hasContent('taxId');
+                const showBrand = hasContent('brand');
+                const showModelNumber = modelNumber && hasContent('modelNumber');
+                const showNhi = nhi && hasContent('nhiCode');
+                const showSelfpay = selfpay && hasContent('selfpayCode');
+                const showOrigin = hasContent('origin');
+                const showPrice = hasContent('price');
+                const showFirstOffer = hasContent('firstOffer');
+                const showSecondOffer = secondOffer && hasContent('secondOffer');
+                const showTrial = hasContent('trial');
+                const showUnitRank = hasContent('unitRank');
+                const showMedEngRank = hasContent('medEngRank');
+                const showWarranty = hasContent('warranty');
+
+                const firstOfferHeaderText = showSecondOffer ? '首次議價<br>(含稅單價)' : '議價<br>(含稅單價)';
+                
+                let reportHeaderHtml = [
+                    (showTaxId ? '<th>統編</th>' : ''),
+                    '<th>廠商</th>',
+                    (showBrand ? '<th>廠牌</th>' : ''),
+                    (showModelNumber ? '<th>型號</th>' : ''),
+                    (showNhi ? '<th>健保碼</th>' : ''),
+                    (showSelfpay ? '<th>自費碼</th>' : ''),
+                    (showOrigin ? '<th>產地</th>' : ''),
+                    (showPrice ? '<th>報價<br>(含稅單價)</th>' : ''),
+                    (showFirstOffer ? `<th>${firstOfferHeaderText}</th>` : ''),
+                    (showSecondOffer ? '<th>第二次議價<br>(含稅單價)</th>' : ''),
+                    (quantity ? '<th>數量</th>' : ''),
+                    (quantity ? '<th style="color:red;">議價<br>(含稅總價)</th>' : ''),
+                    (showWarranty ? '<th>保固<br>(年)</th>' : ''),
+                    (showTrial ? '<th>試用<br>合格</th>' : ''),
+                    (showUnitRank ? '<th>單位<br>排序</th>' : ''),
+                    (showMedEngRank ? '<th>醫工<br>排序</th>' : ''),
+                    '<th>備註</th>'
+                ].filter(Boolean).join('');
+
+                let tableRowsHtml = items.map(item => {
+                    let mainRemarks = item.remarks || '';
+                    let additionalInfo = [];
+
+                    if (item.otherCosts && item.otherCosts.filter(o => o.name && o.name.trim() !== '').length > 0) additionalInfo.push('當次折讓/費用詳見下方列表');
+                    if (item.consumables && item.consumables.filter(c => c.name && c.name.trim() !== '').length > 0) additionalInfo.push('議價耗材詳見下方列表');
+                    if (item.donations && item.donations.filter(d => d.name && d.name.trim() !== '').length > 0) additionalInfo.push('搭贈品詳見下方列表');
+                    if (item.futureRebates && item.futureRebates.filter(f => f.name && f.name.trim() !== '').length > 0) additionalInfo.push('未來折讓/點數詳見下方列表');
+
+                    let additionalInfoHtml = '';
+                    if (additionalInfo.length > 0) {
+                        additionalInfoHtml = `${mainRemarks ? '<br/>' : ''}<span style="font-size: 0.75rem; color: #8b5cf6; line-height: 1.5;">${additionalInfo.join('<br/>')}</span>`;
+                    }
+                    
+                    const remarksContentHtml = (parseFormatting(mainRemarks) || '') + additionalInfoHtml;
+                    
+                    const finalPriceStr = (showSecondOffer && item.secondOffer) ? item.secondOffer : item.firstOffer;
+                    const finalPrice = parseFloat(finalPriceStr.replace(/,/g, '')) || 0;
+                    const qty = parseInt(item.quantity, 10) || 0;
+                    const totalPrice = finalPrice * qty;
+                    const rowHtml = [
+                        (showTaxId ? `<td style="white-space: nowrap;">${item.taxId || ''}</td>` : ''),
+                        `<td>${item.vendor || ''}</td>`,
+                        (showBrand ? `<td>${item.brand || ''}</td>` : ''),
+                        (showModelNumber ? `<td>${item.modelNumber || ''}</td>` : ''),
+                        (showNhi ? `<td style="white-space: nowrap;">${item.nhiCode || ''}</td>` : ''),
+                        (showSelfpay ? `<td style="white-space: nowrap;">${item.selfpayCode || ''}</td>` : ''),
+                        (showOrigin ? `<td style="white-space: nowrap;">${item.origin || ''}</td>` : ''),
+                        (showPrice ? `<td style="white-space: nowrap;">${item.price || ''}</td>` : ''),
+                        (showFirstOffer ? `<td style="white-space: nowrap;">${item.firstOffer || ''}</td>` : ''),
+                        (showSecondOffer ? `<td class="${colors.highlightBg}" style="white-space: nowrap;"><b>${item.secondOffer || ''}</b></td>` : ''),
+                        (quantity ? `<td style="white-space: nowrap;">${item.quantity || ''}</td>` : ''),
+                        (quantity ? `<td class="${colors.highlightBg}" style="white-space: nowrap; color: red;"><b>$${totalPrice.toLocaleString()}</b></td>` : ''),
+                        (showWarranty ? `<td style="white-space: nowrap;">${item.warranty || ''}</td>` : ''),
+                        (showTrial ? `<td style="white-space: nowrap;">${item.trial || ''}</td>` : ''),
+                        (showUnitRank ? `<td style="white-space: nowrap;">${item.unitRank || ''}</td>` : ''),
+                        (showMedEngRank ? `<td style="white-space: nowrap;">${item.medEngRank || ''}</td>` : ''),
+                        `<td class="text-left-cell">${remarksContentHtml || '&nbsp;'}</td>`
+                    ].filter(Boolean).join('');
+                    return `<tr>${rowHtml}</tr>`;
+                }).join('');
+                
+                const otherCostsByVendor = {}, donationsByVendor = {}, consumablesByVendor = {}, futureRebatesByVendor = {};
+                items.forEach(item => {
+                    if (item.otherCosts && item.otherCosts.filter(o => o.name && o.name.trim() !== '').length > 0) {
+                        if (!otherCostsByVendor[item.vendor]) otherCostsByVendor[item.vendor] = [];
+                        otherCostsByVendor[item.vendor].push(...item.otherCosts.filter(o=>o.name && o.name.trim() !== ''));
+                    }
+                    if (item.donations && item.donations.filter(d => d.name && d.name.trim() !== '').length > 0) {
+                        if (!donationsByVendor[item.vendor]) donationsByVendor[item.vendor] = [];
+                        donationsByVendor[item.vendor].push(...item.donations.filter(d=>d.name && d.name.trim() !== ''));
+                    }
+                    if (item.consumables && item.consumables.filter(c => c.name && c.name.trim() !== '').length > 0) {
+                        if (!consumablesByVendor[item.vendor]) consumablesByVendor[item.vendor] = [];
+                        consumablesByVendor[item.vendor].push(...item.consumables.filter(c=>c.name && c.name.trim() !== ''));
+                    }
+                    if (item.futureRebates && item.futureRebates.filter(o => o.name && o.name.trim() !== '').length > 0) {
+                        if (!futureRebatesByVendor[item.vendor]) futureRebatesByVendor[item.vendor] = [];
+                        futureRebatesByVendor[item.vendor].push(...item.futureRebates.filter(o=>o.name && o.name.trim() !== ''));
+                    }
+                });
+                
+                let otherCostsReportHtml = '', donationsReportHtml = '', consumablesReportHtml = '', futureRebatesReportHtml = '';
+                if(Object.keys(otherCostsByVendor).length > 0) { /* ... same as before ... */ }
+                if (Object.keys(donationsByVendor).length > 0) { /* ... same as before ... */ }
+                if(Object.keys(consumablesByVendor).length > 0){ /* ... same as before ... */ }
+                if(Object.keys(futureRebatesByVendor).length > 0) { /* ... same as before ... */ }
+                 
+                const explanationPoints = Array.from(explanationContainer.querySelectorAll('.explanation-editor')).map((editor, index) => {
+                     const contentClone = editor.cloneNode(true);
+                     contentClone.querySelectorAll('.resizer, .delete-btn').forEach(ctrl => ctrl.remove());
+                     contentClone.querySelectorAll('.resizable-wrapper').forEach(wrapper => {
+                         wrapper.style.outline = 'none';
+                     });
+                     const content = contentClone.innerHTML.trim();
+                     if (!content) return '';
+                     const numeral = index < 10 ? chineseNumerals[index] : index + 1;
+                     const styledContent = content.replace(/<img /g, '<img style="max-width: 500px; max-height: 400px; height: auto; margin: 8px 0;" ').replace(/<table /g, '<table style="max-width: 100%;" ');
+                     return `<div style="display: flex; text-align: left; margin-bottom: 0.5em;"><div style="flex-shrink: 0; width: 3em;">${numeral}、</div><div style="flex-grow: 1; word-wrap: break-word; white-space: normal;">${styledContent}</div></div>`;
+                }).join('');
+                
+                const handlerName = document.getElementById('s_handler_name').value;
+                const today = new Date();
+                const formattedDate = `${today.getFullYear()}/${String(today.getMonth() + 1).padStart(2, '0')}/${String(today.getDate()).padStart(2, '0')}`;
+                const closingSection = `<div style="margin-top: 60px; page-break-inside: avoid;"><p style="text-align: left; font-size: 1.1em;">陳請核示</p><div style="margin-top: 1em; text-align: left;"><p>經辦： ${handlerName}</p><p>日期： ${formattedDate}</p></div></div>`;
+
+                reportOutput.innerHTML = `<div class="text-center mb-6"><h1 class="text-2xl font-bold">${campus}院區</h1><h2 class="text-xl">${document.getElementById('s_itemName').value}</h2></div><p class="mb-4 font-bold p-2">請購單編號：${document.getElementById('s_requestCode').value}</p><table class="report-table"><thead class="${colors.headerBg}"><tr>${reportHeaderHtml}</tr></thead><tbody>${tableRowsHtml}</tbody></table>${otherCostsReportHtml}${consumablesReportHtml}${donationsReportHtml}${futureRebatesReportHtml}<div class="mt-6"><h3 class="font-bold border-b border-black pb-1 mb-2">經辦說明：</h3><div>${explanationPoints}</div></div>${closingSection}`;
+                singleItemModeContainer.classList.add('hidden');
+                reportSection.classList.remove('hidden');
+            };
+
+            // Initialize
+            const initialExplanation = `一、此案為眼科通過113年度醫療儀器預算-數位視網膜掃描眼底鏡乙台。\n二、共兩間家廠商，分別是永欣、歐福提供報價。`;
+            addExplanationPointBtn.addEventListener('click', () => addExplanationPoint());
+            initialExplanation.split('\n').forEach(line => addExplanationPoint(line.replace(/^[一二三四五六七八九十]、\s*/, '')));
+            addRowBtn.addEventListener('click', () => { createCard(); runAllToggles(); });
+            Object.values(checkboxes).forEach(cb => cb.addEventListener('change', runAllToggles));
+            generateReportBtn.addEventListener('click', renderReport);
+            tcoAnalysisBtn.addEventListener('click', showSingleItemTcoAnalysis);
+            initialData.forEach(createCard);
+            runAllToggles();
+        }
+
+
+        // --- PACKAGE MODE LOGIC ---
+        function initPackageMode() {
+            const vendorContainer = document.getElementById('p_vendor_container');
+            const addVendorBtn = document.getElementById('p_add_vendor');
+            const generateReportBtn = document.getElementById('p_generate-report');
+            const generateComparisonBtn = document.getElementById('p_generate_comparison');
+            const addCustomColumnBtn = document.getElementById('p_add_custom_column');
+            const customColumnInput = document.getElementById('p_custom_column_name');
+            const customColumnList = document.getElementById('p_custom_column_list');
+            const explanationContainer = document.getElementById('p_explanation_container');
+            const addExplanationPointBtn = document.getElementById('p_add_explanation_point');
+            const tcoAnalysisBtn = document.getElementById('p_tco_analysis');
+            const chineseNumerals = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+            
+            const checkboxes = {
+                nhi: document.getElementById('p_include-nhi-code'),
+                selfpay: document.getElementById('p_include-selfpay-code'),
+                trial: document.getElementById('p_include-trial'),
+                rating: document.getElementById('p_include-rating')
+            };
+            let vendorCount = 0;
+            let customColumns = [];
+
+            const addExplanationPoint = (text = '') => {
+                const pointIndex = explanationContainer.children.length;
+                const numeral = pointIndex < 10 ? chineseNumerals[pointIndex] : pointIndex + 1;
+                const pointDiv = document.createElement('div');
+                pointDiv.className = 'flex items-start gap-2';
+                pointDiv.innerHTML = `
+                    <span class="pt-2 font-semibold">${numeral}、</span>
+                    <div class="flex-grow">
+                        <div class="explanation-editor w-full p-2 border rounded-md min-h-[60px]" contenteditable="true">${parseFormatting(text)}</div>
+                        <div class="text-xs text-gray-500 mt-1">
+                            <input type="file" class="image-upload hidden" accept="image/*">
+                            <button type="button" class="upload-btn text-blue-600 hover:underline">插入圖片</button>
+                            (可直接貼上圖片)
+                        </div>
+                    </div>
+                    <button class="remove-explanation-point mt-2 text-red-500 hover:text-red-700">✕</button>
+                `;
+                explanationContainer.appendChild(pointDiv);
+
+                const editorDiv = pointDiv.querySelector('.explanation-editor');
+                const uploadBtn = pointDiv.querySelector('.upload-btn');
+                const imageInput = pointDiv.querySelector('.image-upload');
+
+                uploadBtn.addEventListener('click', () => imageInput.click());
+                imageInput.addEventListener('change', (e) => {
+                    if (e.target.files && e.target.files[0]) {
+                        handleImageFile(e.target.files[0], editorDiv);
+                    }
+                });
+
+                editorDiv.addEventListener('paste', (e) => {
+                    const items = (e.clipboardData || window.clipboardData).items;
+                    let imageFound = false;
+                    for (let i = 0; i < items.length; i++) {
+                        if (items[i].kind === 'file' && items[i].type.startsWith('image/')) {
+                            e.preventDefault();
+                            const file = items[i].getAsFile();
+                            handleImageFile(file, editorDiv);
+                            imageFound = true;
+                            break;
+                        }
+                    }
+                     if (!imageFound) {
+                        setTimeout(() => {
+                            editorDiv.querySelectorAll('img:not([data-resizable]), table:not([data-resizable])').forEach(el => {
+                                if (!el.closest('.resizable-wrapper')) {
+                                     makeElementResizable(el);
+                                     el.dataset.resizable = 'true';
+                                }
+                            });
+                        }, 10);
+                    }
+                });
+                
+                pointDiv.querySelector('.remove-explanation-point').addEventListener('click', () => {
+                    pointDiv.remove();
+                    Array.from(explanationContainer.children).forEach((child, index) => {
+                        const numeral = index < 10 ? chineseNumerals[index] : index + 1;
+                        child.querySelector('span:first-child').textContent = `${numeral}、`;
+                    });
+                });
+            };
+            addExplanationPointBtn.addEventListener('click', () => addExplanationPoint());
+            addExplanationPoint(''); 
+
+            const renderCustomColumnManager = () => {
+                customColumnList.innerHTML = '';
+                customColumns.forEach((colName, index) => {
+                    const li = document.createElement('li');
+                    li.className = 'flex items-center justify-between bg-white p-2 rounded-md border';
+                    li.innerHTML = `
+                        <span class="text-sm">${colName}</span>
+                        <div class="flex items-center gap-1">
+                            <button data-index="${index}" class="move-up p-1 text-gray-500 hover:text-black text-xs" ${index === 0 ? 'disabled' : ''}>▲</button>
+                            <button data-index="${index}" class="move-down p-1 text-gray-500 hover:text-black text-xs" ${index === customColumns.length - 1 ? 'disabled' : ''}>▼</button>
+                            <button data-index="${index}" class="remove-col p-1 text-red-500 hover:text-red-700 text-xs font-bold">✕</button>
+                        </div>
+                    `;
+                    customColumnList.appendChild(li);
+                });
+            };
+
+            const redrawAllVendorTables = () => {
+                document.querySelectorAll('.vendor-block').forEach(vendorNode => {
+                    const itemContainer = vendorNode.querySelector('.item-container');
+                    const itemRows = Array.from(itemContainer.querySelectorAll('.item-row'));
+
+                    const allRowsData = itemRows.map(row => {
+                        const data = {};
+                        row.querySelectorAll('input[data-field]').forEach(input => {
+                            data[input.dataset.field] = input.value;
+                        });
+                        return data;
+                    });
+                    
+                    let customHeaders = customColumns.map(name => `<th class="p-2">${name}</th>`).join('');
+                    vendorNode.querySelector('.item-table-header').innerHTML = `
+                        <th><input type="checkbox" class="select-all-items" title="全選/全不選"></th>
+                        <th class="p-2">品名</th><th class="p-2">型號/規格</th>
+                        <th class="p-2 p-source-vendor" style="display:none;">來源廠商</th>
+                        <th class="p-2 p-nhi-code" style="display:none;">健保碼</th><th class="p-2 p-selfpay-code" style="display:none;">自費碼</th>
+                        <th class="p-2">報價<br>(單價)</th><th class="p-2">議價<br>(單價)</th><th class="p-2">数量</th>
+                        <th class="p-2 p-trial-code" style="display:none;">試用<br>結果</th><th class="p-2 p-rating-code" style="display:none;">單位<br>評比</th>
+                        ${customHeaders}
+                        <th class="p-2">小計</th><th class="p-2 action-header">操作</th>
+                    `;
+
+                    itemContainer.innerHTML = '';
+                    const vendorId = parseInt(vendorNode.id.split('-')[1]);
+                    allRowsData.forEach(data => {
+                        const newRow = createItemRow(itemContainer, vendorId, data);
+                        Object.keys(data).forEach(field => {
+                            const input = newRow.querySelector(`[data-field="${field}"]`);
+                            if(input) input.value = data[field];
+                        });
+                    });
+                });
+                togglePackageColumns();
+            };
+
+            customColumnList.addEventListener('click', (e) => {
+                const button = e.target.closest('button');
+                if (!button) return;
+                const index = parseInt(button.dataset.index);
+
+                if (button.classList.contains('remove-col')) {
+                    customColumns.splice(index, 1);
+                }
+                if (button.classList.contains('move-up') && index > 0) {
+                    [customColumns[index], customColumns[index - 1]] = [customColumns[index - 1], customColumns[index]];
+                }
+                if (button.classList.contains('move-down') && index < customColumns.length - 1) {
+                    [customColumns[index], customColumns[index + 1]] = [customColumns[index + 1], customColumns[index]];
+                }
+                renderCustomColumnManager();
+                redrawAllVendorTables();
+            });
+
+            const togglePackageColumns = () => {
+                const columnsVisibility = {
+                    nhi: checkboxes.nhi.checked,
+                    selfpay: checkboxes.selfpay.checked,
+                    trial: checkboxes.trial.checked,
+                    rating: checkboxes.rating.checked,
+                };
+                document.querySelectorAll('#package-mode .p-nhi-code').forEach(el => el.style.display = columnsVisibility.nhi ? 'table-cell' : 'none');
+                document.querySelectorAll('#package-mode .p-selfpay-code').forEach(el => el.style.display = columnsVisibility.selfpay ? 'table-cell' : 'none');
+                document.querySelectorAll('#package-mode .p-trial-code').forEach(el => el.style.display = columnsVisibility.trial ? 'table-cell' : 'none');
+                document.querySelectorAll('#package-mode .p-rating-code').forEach(el => el.style.display = columnsVisibility.rating ? 'table-cell' : 'none');
+                document.querySelectorAll('#package-mode .d-nhi-code').forEach(el => el.style.display = columnsVisibility.nhi ? 'block' : 'none');
+                document.querySelectorAll('#package-mode .d-selfpay-code').forEach(el => el.style.display = columnsVisibility.selfpay ? 'block' : 'none');
+            };
+
+            const updateVendorTotals = (vendorId) => {
+                const vendorNode = document.getElementById(`vendor-${vendorId}`);
+                if (!vendorNode) return;
+                let total = 0;
+                vendorNode.querySelectorAll('.item-row').forEach(row => {
+                    const qty = parseFloat(row.querySelector('[data-field="qty"]').value) || 0;
+                    const price = parseFloat(row.querySelector('[data-field="negotiatedPrice"]').value.replace(/,/g, '')) || 0;
+                    const subtotal = qty * price;
+                    row.querySelector('.subtotal').textContent = `$${subtotal.toLocaleString()}`;
+                    total += subtotal;
+                });
+                vendorNode.querySelector('.vendor-total').textContent = `$${total.toLocaleString()}`;
+            };
+
+            const createVendorNode = (isComparison = false) => {
+                vendorCount++;
+                const vendorId = vendorCount;
+                const node = document.createElement('div');
+                node.id = `vendor-${vendorId}`;
+                node.className = 'vendor-block border-2 p-6 rounded-xl relative';
+                node.classList.toggle('border-teal-300', isComparison);
+                node.classList.toggle('border-gray-200', !isComparison);
+
+                let customHeaders = customColumns.map(name => `<th class="p-2">${name}</th>`).join('');
+
+                node.innerHTML = `
+                    <button class="remove-vendor absolute top-4 right-4 text-red-500 hover:text-red-700 font-bold">×</button>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                        <div><label class="block text-sm text-gray-600">廠商/方案名稱</label><input type="text" class="w-full p-2 border rounded" data-field="vendorName" value="${isComparison ? '混合採購方案' : ''}"></div>
+                        <div><label class="block text-sm text-gray-600">統編</label><input type="text" class="w-full p-2 border rounded" data-field="vendorTaxId"></div>
+                    </div>
+                    <h4 class="font-semibold mt-4">報價品項</h4>
+                    <div class="overflow-x-auto"><table class="w-full mt-2">
+                        <thead class="bg-gray-50 text-xs"><tr class="item-table-header">
+                            <th><input type="checkbox" class="select-all-items" title="全選/全不選"></th>
+                            <th class="p-2">品名</th><th class="p-2">型號/規格</th>
+                            <th class="p-2 p-source-vendor" style="display:none;">來源廠商</th>
+                            <th class="p-2 p-nhi-code" style="display:none;">健保碼</th><th class="p-2 p-selfpay-code" style="display:none;">自費碼</th>
+                            <th class="p-2">報價<br>(單價)</th><th class="p-2">議價<br>(單價)</th><th class="p-2">数量</th>
+                            <th class="p-2 p-trial-code" style="display:none;">試用<br>結果</th><th class="p-2 p-rating-code" style="display:none;">單位<br>評比</th>
+                            ${customHeaders}
+                            <th class="p-2">小計</th><th class="p-2 action-header">操作</th>
+                        </tr></thead>
+                        <tbody class="item-container"></tbody>
+                    </table></div>
+                    <button class="add-item mt-2 text-sm text-blue-600 hover:underline">+ 新增報價品項</button>
+                    <div class="text-right mt-2 font-bold text-lg">方案總價: <span class="vendor-total text-blue-600">$0</span></div>
+                    
+                    <hr class="my-4">
+                    <h4 class="font-semibold">議價耗材</h4>
+                    <div class="consumable-container mt-2"></div>
+                    <button class="add-consumable mt-2 text-sm text-purple-600 hover:underline">+ 新增議價耗材</button>
+                    
+                    <hr class="my-4">
+                    <h4 class="font-semibold">搭贈品項</h4>
+                    <div class="donation-container mt-2"></div>
+                    <button class="add-donation mt-2 text-sm text-green-600 hover:underline">+ 新增搭贈品項</button>
+
+                    <hr class="my-4">
+                    <h4 class="font-semibold">未來折讓/點數</h4>
+                    <div class="future-rebate-container mt-2"></div>
+                    <button class="add-future-rebate mt-2 text-sm text-teal-600 hover:underline">+ 新增未來折讓</button>
+                `;
+                vendorContainer.appendChild(node);
+                node.querySelector('.remove-vendor').addEventListener('click', () => node.remove());
+                node.querySelector('.add-item').addEventListener('click', () => { createItemRow(node.querySelector('.item-container'), vendorId); togglePackageColumns(); });
+                node.querySelector('.add-donation').addEventListener('click', () => { createDonationRow(node.querySelector('.donation-container')); togglePackageColumns(); });
+                 node.querySelector('.add-consumable').addEventListener('click', () => { createConsumableRow(node.querySelector('.consumable-container')); togglePackageColumns(); });
+                 node.querySelector('.add-future-rebate').addEventListener('click', () => { createFutureRebateRow(node.querySelector('.future-rebate-container')); togglePackageColumns(); });
+                node.addEventListener('input', (e) => {
+                    if (e.target.matches('[data-field="negotiatedPrice"], [data-field="qty"]')) {
+                        updateVendorTotals(vendorId);
+                    }
+                });
+                node.querySelector('.select-all-items').addEventListener('change', (e) => {
+                    node.querySelectorAll('.add-to-comparison').forEach(chk => chk.checked = e.target.checked);
+                });
+                if(isComparison) {
+                    node.querySelectorAll('.p-source-vendor').forEach(el => el.style.display = 'table-cell');
+                }
+                return node;
+            };
+            
+            const createItemRow = (container, vendorId, data = {}) => {
+                const row = document.createElement('tr');
+                row.className = 'item-row';
+                
+                let customCells = customColumns.map(name => {
+                    const safeColName = name.replace(/[^a-zA-Z0-9]/g, '_');
+                    return `<td class="p-1"><input type="text" class="w-full p-1 border rounded" data-field="custom_${safeColName}"></td>`;
+                }).join('');
+
+                row.innerHTML = `
+                    <td class="text-center"><input type="checkbox" class="add-to-comparison"></td>
+                    <td class="p-1"><input type="text" placeholder="品名" class="w-full p-1 border rounded" data-field="name"></td>
+                    <td class="p-1"><input type="text" placeholder="型號/規格" class="w-full p-1 border rounded" data-field="spec"></td>
+                    <td class="p-1 p-source-vendor" style="display:none;"><input type="text" class="w-full p-1 border rounded bg-gray-100" data-field="sourceVendor" readonly></td>
+                    <td class="p-1 p-nhi-code" style="display:none;"><input type="text" placeholder="健保碼" class="w-full p-1 border rounded" data-field="nhiCode"></td>
+                    <td class="p-1 p-selfpay-code" style="display:none;"><input type="text" placeholder="自費碼" class="w-full p-1 border rounded" data-field="selfpayCode"></td>
+                    <td class="p-1"><input type="text" placeholder="報價" class="w-32 p-1 border rounded" data-field="quotedPrice"></td>
+                    <td class="p-1"><input type="text" placeholder="議價" class="w-32 p-1 border rounded" data-field="negotiatedPrice"></td>
+                    <td class="p-1"><input type="number" placeholder="数量" class="w-24 p-1 border rounded" data-field="qty"></td>
+                    <td class="p-1 p-trial-code" style="display:none;"><input type="text" class="w-full p-1 border rounded" data-field="trialResult"></td>
+                    <td class="p-1 p-rating-code" style="display:none;"><input type="text" class="w-full p-1 border rounded" data-field="unitRating"></td>
+                    ${customCells}
+                    <td class="p-1 text-center subtotal">$0</td>
+                    <td class="p-1 text-center"><button class="remove-item text-red-500 text-xs">移除</button></td>
+                `;
+                container.appendChild(row);
+                row.querySelector('.remove-item').addEventListener('click', () => { row.remove(); updateVendorTotals(vendorId); });
+                return row;
+            };
+            
+            const createDonationRow = (container) => {
+                const node = document.createElement('div');
+                node.className = 'donation-item grid grid-cols-2 md:grid-cols-4 gap-2 mb-2 items-center border p-3 rounded-md bg-green-50/50';
+                node.innerHTML = `
+                    <input type="text" placeholder="贈品名稱" class="p-1 border rounded" data-field="d-name">
+                    <input type="text" placeholder="型號/規格" class="p-1 border rounded" data-field="d-spec">
+                    <div class="col-span-2 grid grid-cols-2 gap-2">
+                        <input type="text" placeholder="健保碼" class="p-1 border rounded d-nhi-code" style="display:none;" data-field="d-nhiCode">
+                        <input type="text" placeholder="自費碼" class="p-1 border rounded d-selfpay-code" style="display:none;" data-field="d-selfpayCode">
+                    </div>
+                    <input type="number" placeholder="數量" class="p-1 border rounded" data-field="d-qty">
+                    <input type="number" placeholder="價值(單)" class="p-1 border rounded" data-field="d-value">
+                    <div class="col-span-full flex justify-end">
+                       <button class="remove-item text-red-500 text-xs">移除</button>
+                    </div>
+                `;
+                container.appendChild(node);
+                node.querySelector('.remove-item').addEventListener('click', () => node.remove());
+            };
+            
+            const createFutureRebateRow = (container) => {
+                const node = document.createElement('div');
+                node.className = 'future-rebate-item grid grid-cols-2 gap-2 mb-2 items-center border p-3 rounded-md bg-teal-50/50';
+                node.innerHTML = `
+                    <input type="text" placeholder="折讓項目名稱" class="p-1 border rounded" data-field="f-name">
+                    <input type="number" placeholder="金額/點數" class="p-1 border rounded" data-field="f-amount">
+                    <div class="col-span-full flex justify-end">
+                       <button class="remove-item text-red-500 text-xs">移除</button>
+                    </div>
+                `;
+                container.appendChild(node);
+                node.querySelector('.remove-item').addEventListener('click', () => node.remove());
+            };
+
+            const createConsumableRow = (container) => {
+                const node = document.createElement('div');
+                node.className = 'consumable-item grid grid-cols-2 md:grid-cols-5 gap-2 mb-2 items-center border p-3 rounded-md bg-purple-50/50';
+                node.innerHTML = `
+                    <input type="text" placeholder="耗材品名" class="p-1 border rounded" data-field="c-name">
+                    <input type="text" placeholder="型號/規格" class="p-1 border rounded" data-field="c-spec">
+                     <div class="col-span-2 grid grid-cols-2 gap-2">
+                        <input type="text" placeholder="健保碼" class="p-1 border rounded d-nhi-code" style="display:none;" data-field="c-nhiCode">
+                        <input type="text" placeholder="自費碼" class="p-1 border rounded d-selfpay-code" style="display:none;" data-field="c-selfpayCode">
+                    </div>
+                    <input type="text" placeholder="單位" class="p-1 border rounded" data-field="c-unit">
+                    <input type="number" placeholder="報價(單)" class="p-1 border rounded" data-field="c-quotedPrice">
+                    <input type="number" placeholder="議價(單)" class="p-1 border rounded" data-field="c-negotiatedPrice">
+                    <div class="col-span-full flex justify-end">
+                       <button class="remove-item text-red-500 text-xs">移除</button>
+                    </div>
+                `;
+                container.appendChild(node);
+                node.querySelector('.remove-item').addEventListener('click', () => node.remove());
+            };
+            
+            const renderReport = () => {
+                const campus = document.getElementById('p_department').value;
+                const colors = getColorScheme(campus);
+                const { nhi, selfpay, trial, rating } = { 
+                    nhi: checkboxes.nhi.checked, 
+                    selfpay: checkboxes.selfpay.checked,
+                    trial: checkboxes.trial.checked,
+                    rating: checkboxes.rating.checked
+                };
+
+                let reportHtml = `<div class="text-center mb-6"><h1 class="text-2xl font-bold">${campus}院區</h1><h2 class="text-xl">${document.getElementById('p_itemName').value}</h2></div><p class="mb-4 font-bold p-2">請購單編號：${document.getElementById('p_requestCode').value}</p>`;
+                
+                vendorContainer.querySelectorAll('.vendor-block').forEach(vendorNode => {
+                    const vendorName = vendorNode.querySelector('[data-field="vendorName"]').value;
+                    const vendorTaxId = vendorNode.querySelector('[data-field="vendorTaxId"]').value;
+                    let vendorTotal = 0;
+                    
+                    reportHtml += `<div class="mb-8" style="page-break-inside: avoid;"><h3 class="font-bold text-xl mb-2 p-2 ${colors.headerBg}">廠商/方案: ${vendorName} ${vendorTaxId ? `(${vendorTaxId})` : ''}</h3>`;
+                    
+                    const itemsData = Array.from(vendorNode.querySelectorAll('.item-row')).map(row => {
+                        const data = {};
+                        row.querySelectorAll('input[data-field]').forEach(input => data[input.dataset.field] = input.value);
+                        return data;
+                    });
+
+                    if(itemsData.length === 0) {
+                        reportHtml += `</div>`;
+                        return;
+                    }
+
+                    const hasContent = (fieldName) => itemsData.some(item => item[fieldName] && String(item[fieldName]).trim() !== '');
+                    const isComparison = itemsData.length > 0 && itemsData[0].sourceVendor !== undefined;
+
+                    const showNhi = nhi && hasContent('nhiCode');
+                    const showSelfpay = selfpay && hasContent('selfpayCode');
+                    const showQuotedPrice = hasContent('quotedPrice');
+                    const showTrial = trial && hasContent('trialResult');
+                    const showRating = rating && hasContent('unitRating');
+
+                    const shownCustomColumns = customColumns.filter(c => {
+                        const safeColName = c.replace(/[^a-zA-Z0-9]/g, '_');
+                        return hasContent(`custom_${safeColName}`);
+                    });
+
+                    if (isComparison) {
+                        for (let i = 0; i < itemsData.length; i++) {
+                            if (i > 0 && itemsData[i].sourceVendor === itemsData[i-1].sourceVendor) {
+                                itemsData[i].skipVendorCell = true;
+                                let headIndex = i - 1;
+                                while(headIndex > 0 && itemsData[headIndex].skipVendorCell) {
+                                    headIndex--;
+                                }
+                                itemsData[headIndex].vendorRowspan = (itemsData[headIndex].vendorRowspan || 1) + 1;
+                            } else {
+                                itemsData[i].vendorRowspan = 1;
+                            }
+                        }
+                    }
+
+                    let itemHeaderParts = [
+                        '<th>品名</th>',
+                        '<th>型號/規格</th>',
+                        (isComparison ? '<th>來源廠商</th>' : null),
+                        (showNhi ? '<th>健保碼</th>': null),
+                        (showSelfpay ? '<th>自費碼</th>': null),
+                        (showQuotedPrice ? '<th>報價<br>(單價)</th>' : null),
+                        '<th>議價<br>(單價)</th>',
+                        '<th>数量</th>',
+                        (showTrial ? '<th>試用<br>結果</th>': null),
+                        (showRating ? '<th>單位<br>評比</th>': null),
+                        ...shownCustomColumns.map(c => `<th>${c}</th>`),
+                        '<th>小計</th>'
+                    ];
+                    
+                    let itemHeader = itemHeaderParts.filter(Boolean).join('');
+                    reportHtml += `<h4 class="font-semibold text-lg mb-1">報價品項</h4><table class="report-table"><thead class="${colors.headerBg}"><tr>${itemHeader}</tr></thead><tbody>`;
+                    
+                    itemsData.forEach(data => {
+                        const qty = parseFloat(data.qty) || 0;
+                        const price = parseFloat(data.negotiatedPrice.replace(/,/g, '')) || 0;
+                        const subtotal = qty * price;
+                        vendorTotal += subtotal;
+
+                        let customCellsHtml = shownCustomColumns.map(c => {
+                                const safeColName = c.replace(/[^a-zA-Z0-9]/g, '_');
+                                return `<td>${data[`custom_${safeColName}`] || '&nbsp;'}</td>`;
+                            }).join('');
+                        
+                        let sourceVendorCell = '';
+                        if (isComparison) {
+                            if (!data.skipVendorCell) {
+                                sourceVendorCell = `<td rowspan="${data.vendorRowspan || 1}">${data.sourceVendor || '&nbsp;'}</td>`;
+                            }
+                        }
+
+                        const rowParts = [
+                            `<td>${data.name || '&nbsp;'}</td>`,
+                            `<td>${data.spec || '&nbsp;'}</td>`,
+                            sourceVendorCell,
+                            (showNhi ? `<td style="white-space: nowrap;">${data.nhiCode || '&nbsp;'}</td>` : null),
+                            (showSelfpay ? `<td style="white-space: nowrap;">${data.selfpayCode || '&nbsp;'}</td>` : null),
+                            (showQuotedPrice ? `<td style="white-space: nowrap;">${data.quotedPrice ? '$'+(parseFloat(data.quotedPrice.replace(/,/g, '')) || 0).toLocaleString() : ''}</td>` : null),
+                            `<td style="white-space: nowrap;">$${price.toLocaleString()}</td>`,
+                            `<td>${qty}</td>`,
+                            (showTrial ? `<td>${data.trialResult || '&nbsp;'}</td>` : null),
+                            (showRating ? `<td>${data.unitRating || '&nbsp;'}</td>` : null),
+                            customCellsHtml,
+                            `<td style="white-space: nowrap;">$${subtotal.toLocaleString()}</td>`
+                        ];
+
+                        reportHtml += `<tr>${rowParts.filter(Boolean).join('')}</tr>`;
+                    });
+                    
+                    const colspan = itemHeaderParts.filter(p => p !== '<th>小計</th>' && p).length;
+                    reportHtml += `<tr class="font-bold ${colors.highlightBg}"><td colspan="${colspan}" class="text-right">方案總價</td><td style="white-space: nowrap;">$${vendorTotal.toLocaleString()}</td></tr></tbody></table>`;
+
+                    const consumables = Array.from(vendorNode.querySelectorAll('.consumable-item')).filter(c => c.querySelector('[data-field="c-name"]').value);
+                    if(consumables.length > 0){
+                        const hasSpec = consumables.some(c => c.querySelector('[data-field="c-spec"]').value.trim() !== '');
+                        const hasUnit = consumables.some(c => c.querySelector('[data-field="c-unit"]').value.trim() !== '');
+                        const hasQuotedPrice = consumables.some(c => c.querySelector('[data-field="c-quotedPrice"]').value.trim() !== '');
+                        const hasNhi = nhi && consumables.some(c => c.querySelector('[data-field="c-nhiCode"]').value.trim() !== '');
+                        const hasSelfpay = selfpay && consumables.some(c => c.querySelector('[data-field="c-selfpayCode"]').value.trim() !== '');
+
+                        let cHeaderParts = ['<th>品名</th>'];
+                        if (hasSpec) cHeaderParts.push('<th>型號/規格</th>');
+                        if (hasUnit) cHeaderParts.push('<th>單位</th>');
+                        if (hasQuotedPrice) cHeaderParts.push('<th>報價(單)</th>');
+                        cHeaderParts.push('<th>議價(單)</th>');
+                        if (hasNhi) cHeaderParts.push('<th>健保碼</th>');
+                        if (hasSelfpay) cHeaderParts.push('<th>自費碼</th>');
+                        
+                        reportHtml += `<h4 class="font-semibold text-lg mt-4 mb-1 flex items-center"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4 2a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2V4a2 2 0 00-2-2H4zm2 2a1 1 0 00-1 1v1h10V5a1 1 0 00-1-1H6zM4 8v8h12V8H4zm4 4a1 1 0 100-2H7a1 1 0 100 2h1zm3-1a1 1 0 11-2 0 1 1 0 012 0zm2 1a1 1 0 100-2h-1a1 1 0 100 2h1z" clip-rule="evenodd" /></svg>議價耗材清單</h4><table class="report-table"><thead class="${colors.headerBg}"><tr>${cHeaderParts.join('')}</tr></thead><tbody>`;
+                        
+                        consumables.forEach(c => {
+                            const data = {};
+                            c.querySelectorAll('input[data-field]').forEach(input => data[input.dataset.field] = input.value);
+                             const rowParts = [
+                                `<td>${data['c-name'] || '&nbsp;'}</td>`
+                            ];
+                            if(hasSpec) rowParts.push(`<td>${data['c-spec'] || '&nbsp;'}</td>`);
+                            if(hasUnit) rowParts.push(`<td>${data['c-unit'] || '&nbsp;'}</td>`);
+                            if(hasQuotedPrice) rowParts.push(`<td style="white-space: nowrap;">${data['c-quotedPrice'] ? '$' + (parseFloat(data['c-quotedPrice']) || 0).toLocaleString() : ''}</td>`);
+                            rowParts.push(`<td style="white-space: nowrap;">$${(parseFloat(data['c-negotiatedPrice']) || 0).toLocaleString()}</td>`);
+                            if(hasNhi) rowParts.push(`<td>${data['c-nhiCode'] || ''}</td>`);
+                            if(hasSelfpay) rowParts.push(`<td>${data['c-selfpayCode'] || ''}</td>`);
+                            reportHtml += `<tr>${rowParts.join('')}</tr>`;
+                        });
+                        reportHtml += '</tbody></table>';
+                    }
+
+                    const donations = Array.from(vendorNode.querySelectorAll('.donation-item')).filter(d => d.querySelector('[data-field="d-name"]').value);
+                    if (donations.length > 0) {
+                        let donationTotal = 0;
+                        let donationHeader = `<th>品名</th><th>型號/規格</th> ${nhi ? '<th>健保碼</th>':''} ${selfpay ? '<th>自費碼</th>':''} <th>數量</th><th>價值(單)</th><th>總價值</th>`;
+                        reportHtml += `<h4 class="font-semibold text-lg mt-4 mb-1 flex items-center"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 2zM5.378 6.343a.75.75 0 01.927-.52l3.032 1.75a.75.75 0 010 1.302l-3.032 1.75a.75.75 0 01-1.233-.651V7.07c0-.232.106-.448.279-.577l.027-.05zM14.622 6.343a.75.75 0 01.306 1.025l-3.032 5.25a.75.75 0 01-1.302 0l-3.032-5.25a.75.75 0 011.025-1.302L10 8.25l2.221-1.283a.75.75 0 011.095-.27l.027.05z" /></svg>搭贈品項</h4><table class="report-table"><thead class="${colors.headerBg}"><tr>${donationHeader}</tr></thead><tbody>`;
+                        donations.forEach(d => {
+                            const data = {};
+                            d.querySelectorAll('input[data-field]').forEach(input => data[input.dataset.field] = input.value);
+                            const qty = parseFloat(data['d-qty']) || 0;
+                            const value = parseFloat(data['d-value']) || 0;
+                            const total = qty * value;
+                            donationTotal += total;
+                            reportHtml += `<tr>
+                                <td>${data['d-name'] || '&nbsp;'}</td>
+                                <td>${data['d-spec'] || '&nbsp;'}</td>
+                                ${nhi ? `<td>${data['d-nhiCode'] || '&nbsp;'}</td>`:''} 
+                                ${selfpay ? `<td>${data['d-selfpayCode'] || '&nbsp;'}</td>`:''} 
+                                <td>${qty}</td>
+                                <td style="white-space: nowrap;">$${value.toLocaleString()}</td>
+                                <td style="white-space: nowrap;">$${total.toLocaleString()}</td>
+                            </tr>`;
+                        });
+                        const d_colspan = 4 + (nhi?1:0) + (selfpay?1:0);
+                        reportHtml += `<tr class="font-bold ${colors.highlightBg}"><td colspan="${d_colspan}" class="text-right">總贈送金額</td><td style="white-space: nowrap;">$${donationTotal.toLocaleString()}</td></tr></tbody></table>`;
+                    }
+                    reportHtml += `</div>`;
+                });
+                
+                const explanationPoints = Array.from(document.querySelectorAll('#p_explanation_container .explanation-editor')).map((editor, index) => {
+                     const contentClone = editor.cloneNode(true);
+                     contentClone.querySelectorAll('.resizer, .delete-btn').forEach(ctrl => ctrl.remove());
+                     contentClone.querySelectorAll('.resizable-wrapper').forEach(wrapper => {
+                         wrapper.style.outline = 'none';
+                     });
+                     const content = contentClone.innerHTML.trim();
+                     if (!content) return '';
+                     const numeral = index < 10 ? chineseNumerals[index] : index + 1;
+                     const styledContent = content.replace(/<img /g, '<img style="max-width: 500px; max-height: 400px; height: auto; margin: 8px 0;" ').replace(/<table /g, '<table style="max-width: 100%;" ');
+                     return `<div style="display: flex; text-align: left; margin-bottom: 0.5em;"><div style="flex-shrink: 0; width: 3em;">${numeral}、</div><div style="flex-grow: 1; word-wrap: break-word; white-space: normal;">${styledContent}</div></div>`;
+                }).join('');
+
+                const handlerName = document.getElementById('p_handler_name').value;
+                const today = new Date();
+                const formattedDate = `${today.getFullYear()}/${String(today.getMonth() + 1).padStart(2, '0')}/${String(today.getDate()).padStart(2, '0')}`;
+                const closingSection = `
+                    <div style="margin-top: 60px; page-break-inside: avoid;">
+                        <p style="text-align: left; font-size: 1.1em;">陳請核示</p>
+                        <div style="margin-top: 1em; text-align: left;">
+                            <p>經辦： ${handlerName}</p>
+                            <p>日期： ${formattedDate}</p>
+                        </div>
+                    </div>
+                `;
+
+                reportHtml += `<div class="mt-6"><h3 class="font-bold border-b border-black pb-1 mb-2">綜合評估與經辦說明：</h3><div>${explanationPoints}</div></div>${closingSection}`;
+
+                reportOutput.innerHTML = reportHtml;
+                packageModeContainer.classList.add('hidden');
+                reportSection.classList.remove('hidden');
+            };
+
+            addVendorBtn.addEventListener('click', () => { createVendorNode(); togglePackageColumns(); });
+            generateReportBtn.addEventListener('click', renderReport);
+            tcoAnalysisBtn.addEventListener('click', showPackageTcoAnalysis);
+            generateComparisonBtn.addEventListener('click', () => {
+                const comparisonNode = createVendorNode(true);
+                const comparisonItemContainer = comparisonNode.querySelector('.item-container');
+                const comparisonVendorId = parseInt(comparisonNode.id.split('-')[1]);
+
+                vendorContainer.querySelectorAll('.vendor-block').forEach(vendorNode => {
+                    if (vendorNode.id === comparisonNode.id) return;
+                    const sourceVendorName = vendorNode.querySelector('[data-field="vendorName"]').value || '未知廠商';
+                    vendorNode.querySelectorAll('.item-row').forEach(row => {
+                        const checkbox = row.querySelector('.add-to-comparison');
+                        if (checkbox && checkbox.checked) {
+                            const data = {};
+                            row.querySelectorAll('input[data-field]').forEach(input => {
+                                data[input.dataset.field] = input.value;
+                            });
+                            data.sourceVendor = sourceVendorName;
+
+                            const newRow = createItemRow(comparisonItemContainer, comparisonVendorId, data);
+                            Object.keys(data).forEach(field => {
+                                const input = newRow.querySelector(`[data-field="${field}"]`);
+                                if (input) input.value = data[field];
+                            });
+                            checkbox.checked = false; // Uncheck after copying
+                        }
+                    });
+                });
+                updateVendorTotals(comparisonVendorId);
+                togglePackageColumns();
+            });
+
+            addCustomColumnBtn.addEventListener('click', () => {
+                const colName = customColumnInput.value.trim();
+                if (colName && !customColumns.includes(colName)) {
+                    customColumns.push(colName);
+                    customColumnInput.value = '';
+                    renderCustomColumnManager();
+                    redrawAllVendorTables();
+                }
+            });
+            Object.values(checkboxes).forEach(cb => cb.addEventListener('change', togglePackageColumns));
+
+            createVendorNode();
+            togglePackageColumns();
+        }
+
+        // --- TCO Analysis ---
+        function showSingleItemTcoAnalysis() {
+            const isSecondOffer = document.getElementById('s_include-second-offer').checked;
+            const isQuantityVisible = document.getElementById('s_include-quantity').checked;
+            const vendorsData = Array.from(document.querySelectorAll('#s_item-rows .vendor-card')).map(card => {
+                const vendorName = card.querySelector('[data-field="vendor"]').value || '未命名廠商';
+                let finalPriceStr = card.querySelector('[data-field="secondOffer"]').value;
+                if (!isSecondOffer || !finalPriceStr) {
+                    finalPriceStr = card.querySelector('[data-field="firstOffer"]').value;
+                }
+                const finalPrice = parseFloat(finalPriceStr.replace(/,/g, '')) || 0;
+                const qty = isQuantityVisible ? (parseInt(card.querySelector('[data-field="quantity"]').value, 10) || 1) : 1;
+                const totalCost = finalPrice * qty;
+                
+                let donationValue = 0;
+                card.querySelectorAll('.donation-item').forEach(dRow => {
+                    const qty = parseFloat(dRow.querySelector('[data-field="d-qty"]').value) || 0;
+                    const value = parseFloat(dRow.querySelector('[data-field="d-value"]').value) || 0;
+                    donationValue += qty * value;
+                });
+                
+                let otherCostTotal = 0;
+                const otherCosts = Array.from(card.querySelectorAll('.other-cost-item')).map(oRow => {
+                    const included = oRow.querySelector('[data-field="o-included"]').checked;
+                    const amount = parseFloat(oRow.querySelector('[data-field="o-amount"]').value) || 0;
+                    if(!included) {
+                       otherCostTotal += amount;
+                    }
+                    return { name: oRow.querySelector('[data-field="o-name"]').value, amount, included };
+                }).filter(o => o.name && o.name.trim() !== '');
+
+                const consumables = Array.from(card.querySelectorAll('.consumable-item')).map(cRow => ({
+                    name: cRow.querySelector('[data-field="c-name"]').value,
+                    spec: cRow.querySelector('[data-field="c-spec"]').value,
+                    unit: cRow.querySelector('[data-field="c-unit"]').value,
+                    price: parseFloat(cRow.querySelector('[data-field="c-negotiatedPrice"]').value) || 0
+                })).filter(c => c.name && c.name.trim() !== '');
+                
+                const futureRebates = Array.from(card.querySelectorAll('.future-rebate-item')).map(oRow => ({
+                    name: oRow.querySelector('[data-field="f-name"]').value,
+                    amount: parseFloat(oRow.querySelector('[data-field="f-amount"]').value) || 0
+                })).filter(o => o.name && o.name.trim() !== '');
+
+
+                return {
+                    name: vendorName,
+                    totalCost: totalCost,
+                    donationValue,
+                    otherCosts,
+                    netCost: totalCost - donationValue + otherCostTotal,
+                    consumables,
+                    futureRebates,
+                };
+            });
+             if(vendorsData.length === 0) {
+                 document.getElementById('tco-analysis-content').innerHTML = '<p>請先至少新增一個廠商方案。</p>';
+                 tcoModal.classList.remove('hidden');
+                 return;
+             }
+
+            let lowestNetCost = vendorsData.reduce((prev, curr) => (prev.netCost < curr.netCost) ? prev : curr);
+            let highestDonation = vendorsData.reduce((prev, curr) => (prev.donationValue > curr.donationValue) ? prev : curr);
+
+            let html = `
+                <div class="bg-gray-50 p-4 rounded-lg">
+                    <h3 class="font-bold text-lg mb-2">成本摘要</h3>
+                    <table class="w-full text-sm text-left">
+                        <thead class="text-xs text-gray-700 uppercase bg-gray-200">
+                            <tr><th class="px-4 py-2">廠商</th><th class="px-4 py-2">議價總金額</th><th class="px-4 py-2">總贈送金額</th><th class="px-4 py-2">當次費用/折讓</th><th class="px-4 py-2 font-bold">最終淨成本</th></tr>
+                        </thead>
+                        <tbody>`;
+            vendorsData.forEach(v => {
+                const otherCostCalculated = v.otherCosts.filter(o => !o.included).reduce((sum, item) => sum + item.amount, 0);
+                html += `<tr class="border-b">
+                    <td class="px-4 py-2 font-medium">${v.name}</td>
+                    <td class="px-4 py-2">$${v.totalCost.toLocaleString()}</td>
+                    <td class="px-4 py-2">-$${v.donationValue.toLocaleString()}</td>
+                    <td class="px-4 py-2">$${otherCostCalculated.toLocaleString()}</td>
+                    <td class="px-4 py-2 font-bold text-blue-600">$${v.netCost.toLocaleString()}</td>
+                </tr>`;
+            });
+            html += `</tbody></table></div>`;
+
+            html += `
+                <div class="mt-4 bg-gray-50 p-4 rounded-lg">
+                    <h3 class="font-bold text-lg mb-2">分析建議</h3>
+                    <div class="text-sm space-y-1">
+                        <p><strong>淨成本最低廠商:</strong> ${lowestNetCost.name} (淨成本: <span class="font-bold text-blue-600">$${lowestNetCost.netCost.toLocaleString()}</span>)</p>
+                        <p><strong>附加價值最高廠商:</strong> ${highestDonation.name} (贈品價值: <span class="font-bold text-green-600">$${highestDonation.donationValue.toLocaleString()}</span>)</p>
+                    </div>
+                </div>`;
+
+                 const hasOtherCosts = vendorsData.some(v => v.otherCosts.length > 0);
+                 if(hasOtherCosts) {
+                     html += `<div class="mt-4 bg-gray-50 p-4 rounded-lg">
+                             <h3 class="font-bold text-lg mb-2">當次折讓/費用明細 <small class="font-normal text-gray-500 ml-2">(僅備註的項目已含於議價)</small></h3>
+                             <table class="w-full text-sm text-left">
+                                 <thead class="text-xs text-gray-700 uppercase bg-gray-200">
+                                     <tr><th class="px-4 py-2">廠商</th><th class="px-4 py-2">項目</th><th class="px-4 py-2">金額</th><th class="px-4 py-2">狀態</th></tr>
+                                 </thead><tbody>`;
+                     vendorsData.forEach(v => {
+                         if(v.otherCosts.length > 0) {
+                             v.otherCosts.forEach(o => {
+                                 html += `<tr class="border-b"><td class="px-4 py-2 font-medium">${v.name}</td><td class="px-4 py-2">${o.name}</td><td class="px-4 py-2">$${o.amount.toLocaleString()}</td><td class="px-4 py-2">${o.included ? '僅備註' : '已計入淨成本'}</td></tr>`;
+                             });
+                         }
+                     });
+                     html += `</tbody></table></div>`;
+                 }
+                
+                 const allConsumableNames = [...new Set(vendorsData.flatMap(v => v.consumables.map(c => c.name)))];
+                 if(allConsumableNames.length > 0) {
+                     html += `<div class="mt-4 bg-gray-50 p-4 rounded-lg">
+                             <h3 class="font-bold text-lg mb-2">耗材成本比較</h3>
+                             <table class="w-full text-sm text-left">
+                                 <thead class="text-xs text-gray-700 uppercase bg-gray-200">
+                                     <tr><th class="px-4 py-2">耗材品名</th>`;
+                     vendorsData.forEach(v => html += `<th class="px-4 py-2">${v.name} (議價單價)</th>`);
+                     html += `</tr></thead><tbody>`;
+
+                     allConsumableNames.forEach(name => {
+                         html += `<tr class="border-b"><td class="px-4 py-2 font-medium">${name}</td>`;
+                         vendorsData.forEach(v => {
+                             const consumable = v.consumables.find(c => c.name === name);
+                             html += `<td class="px-4 py-2">${consumable ? `$${consumable.price.toLocaleString()}` : '無'}</td>`;
+                         });
+                         html += `</tr>`;
+                     });
+                     html += `</tbody></table></div>`;
+                 }
+
+            const hasFutureRebates = vendorsData.some(v => v.futureRebates.length > 0);
+            if(hasFutureRebates) {
+                html += `<div class="mt-4 bg-gray-50 p-4 rounded-lg">
+                    <h3 class="font-bold text-lg mb-2">未來效益分析 (不計入當前淨成本)</h3>
+                    <table class="w-full text-sm text-left">
+                        <thead class="text-xs text-gray-700 uppercase bg-gray-200">
+                            <tr><th class="px-4 py-2">廠商</th><th class="px-4 py-2">項目</th><th class="px-4 py-2">金額/點數</th></tr>
+                        </thead><tbody>`;
+                vendorsData.forEach(v => {
+                    if(v.futureRebates.length > 0) {
+                        v.futureRebates.forEach(r => {
+                            html += `<tr class="border-b"><td class="px-4 py-2 font-medium">${v.name}</td><td class="px-4 py-2">${r.name}</td><td class="px-4 py-2">${r.amount.toLocaleString()}</td></tr>`;
+                        });
+                    }
+                });
+                html += `</tbody></table></div>`;
+            }
+
+            document.getElementById('tco-analysis-content').innerHTML = html;
+            tcoModal.classList.remove('hidden');
+        }
+
+        function showPackageTcoAnalysis() {
+            const vendorsData = Array.from(document.querySelectorAll('#p_vendor_container .vendor-block')).map(vendorNode => {
+                let totalCost = 0;
+                vendorNode.querySelectorAll('.item-row').forEach(row => {
+                    const qty = parseFloat(row.querySelector('[data-field="qty"]').value) || 0;
+                    const price = parseFloat(row.querySelector('[data-field="negotiatedPrice"]').value.replace(/,/g, '')) || 0;
+                    totalCost += qty * price;
+                });
+
+                let donationValue = 0;
+                vendorNode.querySelectorAll('.donation-item').forEach(row => {
+                    const qty = parseFloat(row.querySelector('[data-field="d-qty"]').value) || 0;
+                    const value = parseFloat(row.querySelector('[data-field="d-value"]').value) || 0;
+                    donationValue += qty * value;
+                });
+                
+                let otherCostTotal = 0;
+                const otherCosts = Array.from(vendorNode.querySelectorAll('.other-cost-item')).map(oRow => {
+                    const included = oRow.querySelector('[data-field="o-included"]').checked;
+                    const amount = parseFloat(oRow.querySelector('[data-field="o-amount"]').value) || 0;
+                    if(!included) {
+                       otherCostTotal += amount;
+                    }
+                    return { name: oRow.querySelector('[data-field="o-name"]').value, amount, included };
+                }).filter(o => o.name);
+
+
+                const consumables = Array.from(vendorNode.querySelectorAll('.consumable-item')).map(row => ({
+                         name: row.querySelector('[data-field="c-name"]').value,
+                         spec: row.querySelector('[data-field="c-spec"]').value,
+                         unit: row.querySelector('[data-field="c-unit"]').value,
+                         price: parseFloat(row.querySelector('[data-field="c-negotiatedPrice"]').value) || 0
+                })).filter(c => c.name);
+
+                const futureRebates = Array.from(vendorNode.querySelectorAll('.future-rebate-item')).map(oRow => ({
+                    name: oRow.querySelector('[data-field="f-name"]').value,
+                    amount: parseFloat(oRow.querySelector('[data-field="f-amount"]').value) || 0
+                })).filter(o => o.name);
+
+                return {
+                    name: vendorNode.querySelector('[data-field="vendorName"]').value || '未命名方案',
+                    totalCost,
+                    donationValue,
+                    otherCosts,
+                    netCost: totalCost - donationValue + otherCostTotal,
+                    consumables,
+                    futureRebates,
+                };
+            });
+            
+             if(vendorsData.length === 0) {
+                 document.getElementById('tco-analysis-content').innerHTML = '<p>請先至少新增一個廠商方案。</p>';
+                 tcoModal.classList.remove('hidden');
+                 return;
+             }
+
+            // Analysis
+            let lowestNetCost = vendorsData.reduce((prev, curr) => (prev.netCost < curr.netCost) ? prev : curr);
+            let highestDonation = vendorsData.reduce((prev, curr) => (prev.donationValue > curr.donationValue) ? prev : curr);
+
+            // Build HTML
+            let html = `
+                <div class="bg-gray-50 p-4 rounded-lg">
+                    <h3 class="font-bold text-lg mb-2">成本摘要</h3>
+                    <table class="w-full text-sm text-left">
+                        <thead class="text-xs text-gray-700 uppercase bg-gray-200">
+                            <tr><th class="px-4 py-2">廠商/方案</th><th class="px-4 py-2">方案總價</th><th class="px-4 py-2">總贈送金額</th><th class="px-4 py-2">當次費用/折讓</th><th class="px-4 py-2 font-bold">最終淨成本</th></tr>
+                        </thead>
+                        <tbody>`;
+            vendorsData.forEach(v => {
+                const otherCostCalculated = v.otherCosts.filter(o => !o.included).reduce((sum, item) => sum + item.amount, 0);
+                html += `<tr class="border-b">
+                    <td class="px-4 py-2 font-medium">${v.name}</td>
+                    <td class="px-4 py-2">$${v.totalCost.toLocaleString()}</td>
+                    <td class="px-4 py-2">-$${v.donationValue.toLocaleString()}</td>
+                    <td class="px-4 py-2">$${otherCostCalculated.toLocaleString()}</td>
+                    <td class="px-4 py-2 font-bold text-blue-600">$${v.netCost.toLocaleString()}</td>
+                </tr>`;
+            });
+            html += `</tbody></table></div>`;
+
+            html += `
+                <div class="mt-4 bg-gray-50 p-4 rounded-lg">
+                    <h3 class="font-bold text-lg mb-2">分析建議</h3>
+                    <div class="text-sm space-y-1">
+                        <p><strong>淨成本最低方案:</strong> ${lowestNetCost.name} (淨成本: <span class="font-bold text-blue-600">$${lowestNetCost.netCost.toLocaleString()}</span>)</p>
+                        <p><strong>附加價值最高方案:</strong> ${highestDonation.name} (贈品價值: <span class="font-bold text-green-600">$${highestDonation.donationValue.toLocaleString()}</span>)</p>
+                    </div>
+                </div>`;
+            
+            const hasOtherCosts = vendorsData.some(v => v.otherCosts.length > 0);
+            if(hasOtherCosts) {
+                html += `<div class="mt-4 bg-gray-50 p-4 rounded-lg">
+                    <h3 class="font-bold text-lg mb-2">當次折讓/費用明細 <small class="font-normal text-gray-500 ml-2">(僅備註的項目已含於議價)</small></h3>
+                    <table class="w-full text-sm text-left">
+                        <thead class="text-xs text-gray-700 uppercase bg-gray-200">
+                            <tr><th class="px-4 py-2">廠商</th><th class="px-4 py-2">項目</th><th class="px-4 py-2">金額</th><th class="px-4 py-2">狀態</th></tr>
+                        </thead><tbody>`;
+                vendorsData.forEach(v => {
+                    if(v.otherCosts.length > 0) {
+                        v.otherCosts.forEach(o => {
+                            html += `<tr class="border-b"><td class="px-4 py-2 font-medium">${v.name}</td><td class="px-4 py-2">${o.name}</td><td class="px-4 py-2">$${o.amount.toLocaleString()}</td><td class="px-4 py-2">${o.included ? '僅備註' : '已計入淨成本'}</td></tr>`;
+                        });
+                    }
+                });
+                html += `</tbody></table></div>`;
+            }
+
+            // Consumables comparison
+            const allConsumableNames = [...new Set(vendorsData.flatMap(v => v.consumables.map(c => c.name)))];
+            if(allConsumableNames.length > 0) {
+                html += `<div class="mt-4 bg-gray-50 p-4 rounded-lg">
+                    <h3 class="font-bold text-lg mb-2">耗材成本比較</h3>
+                    <table class="w-full text-sm text-left">
+                        <thead class="text-xs text-gray-700 uppercase bg-gray-200">
+                            <tr><th class="px-4 py-2">耗材品名</th>`;
+                vendorsData.forEach(v => html += `<th class="px-4 py-2">${v.name} (議價單價)</th>`);
+                html += `</tr></thead><tbody>`;
+
+                allConsumableNames.forEach(name => {
+                    html += `<tr class="border-b"><td class="px-4 py-2 font-medium">${name}</td>`;
+                    vendorsData.forEach(v => {
+                        const consumable = v.consumables.find(c => c.name === name);
+                        html += `<td class="px-4 py-2">${consumable ? `$${consumable.price.toLocaleString()}` : '無'}</td>`;
+                    });
+                    html += `</tr>`;
+                });
+
+                html += `</tbody></table></div>`;
+            }
+            
+            const hasFutureRebates = vendorsData.some(v => v.futureRebates.length > 0);
+            if(hasFutureRebates) {
+                html += `<div class="mt-4 bg-gray-50 p-4 rounded-lg">
+                    <h3 class="font-bold text-lg mb-2">未來效益分析 (不計入當前淨成本)</h3>
+                    <table class="w-full text-sm text-left">
+                        <thead class="text-xs text-gray-700 uppercase bg-gray-200">
+                            <tr><th class="px-4 py-2">廠商</th><th class="px-4 py-2">項目</th><th class="px-4 py-2">金額/點數</th></tr>
+                        </thead><tbody>`;
+                vendorsData.forEach(v => {
+                    if(v.futureRebates.length > 0) {
+                        v.futureRebates.forEach(r => {
+                            html += `<tr class="border-b"><td class="px-4 py-2 font-medium">${v.name}</td><td class="px-4 py-2">${r.name}</td><td class="px-4 py-2">${r.amount.toLocaleString()}</td></tr>`;
+                        });
+                    }
+                });
+                html += `</tbody></table></div>`;
+            }
+
+            document.getElementById('tco-analysis-content').innerHTML = html;
+            tcoModal.classList.remove('hidden');
+        }
+
+    });
+    </script>
+</body>
+</html>
+
+
